@@ -14,7 +14,8 @@ JSON API, so the careers page itself never needs to be scraped.
 
 Each returns (adapter, company_url) for scraper_from_config, or None. No AI.
 A page that loads its board from a script (Playtika's greenHouseMain.js) or
-uses an ATS we have no adapter for (Ashby, HiBob, Eightfold) gives None.
+uses an ATS we have no adapter for (Eightfold, SmartRecruiters) gives None.
+HiBob is found from the redirect: careers.sapiens.com → sapiens.careers.hibob.com.
 """
 from __future__ import annotations
 
@@ -62,11 +63,18 @@ _PATTERNS: tuple[tuple[str, re.Pattern[str], str], ...] = (
     ("workday",
      re.compile(rf"https?://([a-z0-9-]+\.wd\d+\.myworkdayjobs\.com)/(?:[a-z]{{2}}-[A-Z]{{2}}/)?({_SLUG})"),
      "https://{0}/{1}"),
+    ("ashby",
+     # Not a bare UUID: Verint's page links jobs.ashbyhq.com/27cfd344-…, which 404s (its board is /verint).
+     re.compile(rf"(?:jobs|api)\.ashbyhq\.com/(?:posting-api/job-board/)?(?![0-9a-f]{{8}}-[0-9a-f]{{4}}-)({_SLUG})", re.I),
+     "https://jobs.ashbyhq.com/{0}"),
+    ("hibob",
+     re.compile(r"https?://([a-z0-9][a-z0-9-]*)\.careers\.hibob\.com", re.I),
+     "https://{0}.careers.hibob.com"),
     ("comeet",
      re.compile(r"comeet\.(?:co|com)/jobs/([A-Za-z0-9_-]+)/([0-9A-Fa-f]{2}\.[0-9A-Fa-f]{3})\b", re.I),
      "https://www.comeet.com/jobs/{0}/{1}"),
 )
-_NOT_A_COMPANY = {"embed", "v0", "v1", "jobs", "wday", "api", "js", "static", "assets"}
+_NOT_A_COMPANY = {"embed", "v0", "v1", "jobs", "wday", "api", "js", "static", "assets", "posting-api"}
 
 
 def _normalise(groups: tuple) -> tuple:

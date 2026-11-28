@@ -1,5 +1,5 @@
 """
-Company-level Greenhouse and Lever adapters.
+Company-level Greenhouse, Lever, Ashby and HiBob adapters.
 
 ats_api_scraper.py fetches ONE posting from its URL. These adapters fetch
 EVERY open posting a company has, in a single call to each platform's
@@ -9,12 +9,18 @@ public, unauthenticated list API:
                 → {"jobs": [{id, title, absolute_url, location{name}, content, departments, first_published, ...}]}
     Lever       GET https://api.lever.co/v0/postings/{slug}?mode=json
                 → [{id, text, hostedUrl, categories{location, team, commitment}, createdAt(ms), descriptionPlain, lists, ...}]
+    Ashby       GET https://api.ashbyhq.com/posting-api/job-board/{slug}
+                → {"jobs": [{title, jobUrl, location, secondaryLocations, address, workplaceType, descriptionPlain, publishedAt, ...}]}
+    HiBob       GET https://{company}.careers.hibob.com/api/job-ad   (header companyidentifier: {company})
+                → {"jobAdDetails": [{id, title, country, site, postingLocations, workspaceTypeId, description, publishedAt, ...}]}
 
 Accepted company_url formats:
     Greenhouse  https://boards.greenhouse.io/wizinc  ·  https://job-boards.greenhouse.io/wizinc  ·  wizinc
                 https://boards.eu.greenhouse.io/nice (EU boards; the US list API serves them too)
     Lever       https://jobs.lever.co/palantir  ·  palantir
                 https://jobs.eu.lever.co/mobileye (EU boards need the EU API, api.eu.lever.co)
+    Ashby       https://jobs.ashbyhq.com/moonactive  ·  moonactive
+    HiBob       https://sapiens.careers.hibob.com  ·  sapiens
 
 Only jobs in Israel or open to remote work are kept (founder's call,
 2026-11-28). A remote posting stays even when its office is abroad: it can be
@@ -105,6 +111,9 @@ class _BoardAdapter(BaseScraper):
     def _api_url(self, slug: str) -> str:
         raise NotImplementedError
 
+    def _headers(self, slug: str) -> dict:
+        return {}
+
     def _postings(self, data: object) -> list:
         raise NotImplementedError
 
@@ -122,7 +131,7 @@ class _BoardAdapter(BaseScraper):
         try:
             async with httpx.AsyncClient(timeout=_TIMEOUT, follow_redirects=True) as client:
                 resp = await client.get(
-                    url, headers={"User-Agent": _USER_AGENT, "Accept": "application/json"},
+                    url, headers={"User-Agent": _USER_AGENT, "Accept": "application/json", **self._headers(self._slug)},
                 )
                 resp.raise_for_status()
             postings = self._postings(resp.json())
@@ -270,4 +279,135 @@ class LeverBoardAdapter(_BoardAdapter):
             location  = location,
             jd_text   = "\n\n".join(parts),
             posted    = posted,
+        )
+
+
+def _iso(ts: object) -> Optional[datetime]:
+    if not ts:
+        return None
+    try:
+        return datetime.fromisoformat(str(ts).replace("Z", "+00:00"))
+    except ValueError:
+        return None
+
+
+class AshbyBoardAdapter(_BoardAdapter):
+    _name  = "AshbyBoardAdapter"
+    _hosts = ("jobs.ashbyhq.com",)
+
+    def _api_url(self, slug: str) -> str:
+        return f"https://api.ashbyhq.com/posting-api/job-board/{slug}"
+
+    def _postings(self, data: object) -> list:
+        if not isinstance(data, dict) or not isinstance(data.get("jobs"), list):
+            raise ValueError(f"unexpected Ashby response: {type(data).__name__}")
+        return [p for p in data["jobs"] if not isinstance(p, dict) or p.get("isListed", True)]
+
+    @staticmethod
+    def _locations(p: dict) -> list[str]:
+        address = ((p.get("address") or {}).get("postalAddress") or {})
+        return [p.get("location") or "", address.get("addressCountry") or "",
+                *[(s or {}).get("location") or "" for s in p.get("secondaryLocations") or []]]
+
+    def _in_scope(self, p: dict) -> bool:
+        # workplaceType, not isRemote: Ashby sets isRemote on hybrid jobs too.
+        return israel_or_remote(self._locations(p), remote=(p.get("workplaceType") or "").lower() == "remote")
+
+    def _parse(self, p: dict) -> Optional[JobMatch]:
+        title     = (p.get("title") or "").strip()
+        apply_url = (p.get("jobUrl") or p.get("applyUrl") or "").strip()
+        if not title or not apply_url:
+            return None
+
+        parts = [f"Position: {title}"]
+        if p.get("department") or p.get("team"):
+            parts.append(f"Department: {p.get('department') or p.get('team')}")
+        if p.get("employmentType"):
+            parts.append(f"Employment: {p['employmentType']}")
+        body = (p.get("descriptionPlain") or "").strip() or ParsingEngine.html_to_text(p.get("descriptionHtml") or "")
+        if body:
+            parts.append(body)
+
+        location = (next((loc for loc in self._locations(p) if in_israel(loc)), None) or p.get("location") or "").strip()
+        if (p.get("workplaceType") or "").lower() == "remote":
+            location = f"Remote{' · ' + location if location else ''}"
+
+        return self._job(
+            prefix    = "ashby",
+            title     = title,
+            apply_url = apply_url,
+            location  = location,
+            jd_text   = "\n\n".join(parts),
+            posted    = _iso(p.get("publishedAt")),
+        )
+
+
+class HiBobBoardAdapter(_BoardAdapter):
+    """
+    HiBob's career site is a single-page app per company subdomain; its own
+    front end reads every job from /api/job-ad, naming the company in the
+    companyidentifier header. Job pages are /jobs/{id} on the same host.
+    """
+    _name = "HiBobBoardAdapter"
+    _HOST_SUFFIX = ".careers.hibob.com"
+
+    def __init__(self, company_name: str, company_url: str, user_id: str = "default") -> None:
+        super().__init__(company_name, company_url, user_id)
+        raw = company_url.strip()
+        host = (urlparse(raw).hostname or "").lower() if "://" in raw else ""
+        if host.endswith(self._HOST_SUFFIX):      # the base class keeps a bare slug as is
+            sub = host[: -len(self._HOST_SUFFIX)]
+            self._slug = sub if _SLUG_RE.match(sub) and "." not in sub else None
+
+    def _api_url(self, slug: str) -> str:
+        return f"https://{slug}{self._HOST_SUFFIX}/api/job-ad"
+
+    def _headers(self, slug: str) -> dict:
+        return {"companyidentifier": slug}
+
+    def _postings(self, data: object) -> list:
+        if not isinstance(data, dict) or not isinstance(data.get("jobAdDetails"), list):
+            raise ValueError(f"unexpected HiBob response: {type(data).__name__}")
+        return data["jobAdDetails"]
+
+    @staticmethod
+    def _locations(p: dict) -> list[str]:
+        out = [p.get("country") or "", p.get("site") or ""]
+        for loc in p.get("postingLocations") or []:
+            if isinstance(loc, dict):
+                out += [loc.get("city") or "", loc.get("country") or "", loc.get("name") or ""]
+        return out
+
+    def _in_scope(self, p: dict) -> bool:
+        return israel_or_remote(self._locations(p), remote=(p.get("workspaceTypeId") or "").lower() == "remote")
+
+    def _parse(self, p: dict) -> Optional[JobMatch]:
+        title  = (p.get("title") or "").strip()
+        job_id = (p.get("id") or "").strip()
+        if not title or not job_id or not self._slug:
+            return None
+        apply_url = f"https://{self._slug}{self._HOST_SUFFIX}/jobs/{job_id}"
+
+        parts = [f"Position: {title}"]
+        if p.get("department"):
+            parts.append(f"Department: {p['department']}")
+        if p.get("employmentType"):
+            parts.append(f"Employment: {p['employmentType']}")
+        for key in ("description", "responsibilities", "requirements", "benefits"):
+            body = ParsingEngine.html_to_text(p.get(key) or "")
+            if body:
+                parts.append(body)
+
+        israeli = next((loc for loc in self._locations(p) if in_israel(loc)), None)
+        location = (israeli or p.get("site") or p.get("country") or "").strip()
+        if (p.get("workspaceTypeId") or "").lower() == "remote":
+            location = f"Remote{' · ' + location if location else ''}"
+
+        return self._job(
+            prefix    = "hibob",
+            title     = title,
+            apply_url = apply_url,
+            location  = location,
+            jd_text   = "\n\n".join(parts),
+            posted    = _iso(p.get("publishedAt")),
         )
