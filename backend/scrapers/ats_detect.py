@@ -10,11 +10,12 @@ JSON API, so the careers page itself never needs to be scraped.
 
     detect_from_url(url)        the URL is itself on an ATS
     detect_from_html(html)      the page links to or embeds one
+    detect_eightfold(html, url) the page is an Eightfold site on the company's own host
     await detect_ats(url)       both, fetching the page once when needed
 
 Each returns (adapter, company_url) for scraper_from_config, or None. No AI.
 A page that loads its board from a script (Playtika's greenHouseMain.js) or
-uses an ATS we have no adapter for (Eightfold, SmartRecruiters) gives None.
+uses an ATS we have no adapter for gives None.
 HiBob is found from the redirect: careers.sapiens.com → sapiens.careers.hibob.com.
 """
 from __future__ import annotations
@@ -70,6 +71,9 @@ _PATTERNS: tuple[tuple[str, re.Pattern[str], str], ...] = (
     ("hibob",
      re.compile(r"https?://([a-z0-9][a-z0-9-]*)\.careers\.hibob\.com", re.I),
      "https://{0}.careers.hibob.com"),
+    ("smartrecruiters",
+     re.compile(rf"(?:jobs|careers)\.smartrecruiters\.com/({_SLUG})", re.I),
+     "https://jobs.smartrecruiters.com/{0}"),
     ("comeet",
      re.compile(r"comeet\.(?:co|com)/jobs/([A-Za-z0-9_-]+)/([0-9A-Fa-f]{2}\.[0-9A-Fa-f]{3})\b", re.I),
      "https://www.comeet.com/jobs/{0}/{1}"),
@@ -114,6 +118,23 @@ def detect_from_html(html: str) -> Optional[tuple[str, str]]:
     return best
 
 
+# Eightfold runs on the company's own host (careers.teva, jobs.amdocs.com) and
+# names the tenant in its page config: {"domain": "tevapharm.com", ...}.
+_EIGHTFOLD_DOMAIN = re.compile(r'"domain"\s*:\s*"([a-z0-9-]+(?:\.[a-z0-9-]+)+)"', re.I)
+
+
+def detect_eightfold(html: str, page_url: str) -> Optional[tuple[str, str]]:
+    """("eightfold", https://{host}/careers?domain={d}) when the page is an Eightfold site."""
+    text = html or ""
+    if "eightfold" not in text.lower():
+        return None
+    m = _EIGHTFOLD_DOMAIN.search(text.replace("&#34;", '"').replace("&quot;", '"'))
+    host = (urlparse(page_url).hostname or "").lower()
+    if not m or not host:
+        return None
+    return "eightfold", f"https://{host}/careers?domain={m.group(1).lower()}"
+
+
 async def detect_ats(url: str) -> Optional[tuple[str, str]]:
     """
     (adapter, company_url) for a careers page, or None. Fetches the page once,
@@ -134,7 +155,9 @@ async def detect_ats(url: str) -> Optional[tuple[str, str]]:
             logger.warning("[ats_detect] %s answered %d", host, resp.status_code)
             return None
         # A redirect can land on the ATS itself (careers.example.com → jobs.lever.co/example).
-        return detect_from_url(str(resp.url)) or detect_from_html(resp.text[:_MAX_HTML])
+        text = resp.text[:_MAX_HTML]
+        return (detect_from_url(str(resp.url)) or detect_from_html(text)
+                or detect_eightfold(text, str(resp.url)))
     except Exception as exc:
         logger.warning("[ats_detect] could not read %s: %s", host, type(exc).__name__)
         return None

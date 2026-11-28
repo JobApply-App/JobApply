@@ -349,6 +349,20 @@ def _seed_scraper_registry() -> None:
         ]
     ]
 
+    # ── SmartRecruiters and Eightfold (verified live 2026-11-28) ────────────
+    # Israel only: both lists are filtered to Israel server-side. Each posting
+    # costs one detail call for its JD, so these go after the one-call boards.
+    default_companies += [
+        {"company_name": name, "company_url": url, "adapter": adapter, "user_id": "default"}
+        for name, url, adapter in [
+            ("Check Point", "https://jobs.smartrecruiters.com/CheckPointSoftwareTechnologies2", "smartrecruiters"),  # 39
+            ("Teva",      "https://www.careers.teva/careers?domain=tevapharm.com",          "eightfold"),  # 32 (v2 API)
+            ("Microsoft", "https://apply.careers.microsoft.com/careers?domain=microsoft.com", "eightfold"),  # 22
+            ("Amdocs",    "https://jobs.amdocs.com/careers?domain=amdocs.com",              "eightfold"),  # 10
+            ("PayPal",    "https://paypal.eightfold.ai/careers?domain=paypal.com",          "eightfold"),  # 2
+        ]
+    ]
+
     # ── Lever EU: Mobileye (150 jobs, all in Israel, on 2026-11-28) ─────────
     # Its board is on jobs.eu.lever.co, which is why no Israeli company turned
     # up when only the US Lever API was probed. After the boards above, since

@@ -44,6 +44,8 @@ from backend.scrapers.ats_board_adapters import (  # noqa: E402
     AshbyBoardAdapter, GreenhouseBoardAdapter, HiBobBoardAdapter, LeverBoardAdapter,
 )
 from backend.scrapers.workday_adapter    import WorkdayBoardAdapter  # noqa: E402
+from backend.scrapers.smartrecruiters_adapter import SmartRecruitersAdapter  # noqa: E402
+from backend.scrapers.eightfold_adapter  import EightfoldAdapter     # noqa: E402
 
 SCRAPER_CLASSES: Dict[str, Type[BaseScraper]] = {
     "comeet":      ComeetAdapter,
@@ -57,6 +59,8 @@ SCRAPER_CLASSES: Dict[str, Type[BaseScraper]] = {
     "workday":     WorkdayBoardAdapter,
     "ashby":       AshbyBoardAdapter,
     "hibob":       HiBobBoardAdapter,
+    "smartrecruiters": SmartRecruitersAdapter,
+    "eightfold":   EightfoldAdapter,
 }
 
 
