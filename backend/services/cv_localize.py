@@ -58,7 +58,8 @@ verb, to make the contribution theirs: "יזמתי תהליך קליטה שקי�
 not for every line.
   - never "אני", never third person ("הוביל", "ניהל"), never "אחראי/ת על". \
 Do not open three lines in a row with the same word.
-  Keep every number and result exactly. One idea per bullet, tight Hebrew.
+  Keep every number and result exactly. One idea per bullet, tight Hebrew, \
+no longer than its source line and never over 150 characters.
 - Use the established Hebrew professional term when one exists \
 (Team Lead → ראש צוות; Account Manager → מנהל/ת לקוחות; Implementation → \
 הטמעה; Partnerships → שותפויות; Stakeholders → ממשקים / בעלי עניין; \

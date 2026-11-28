@@ -53,7 +53,7 @@ _LIM = {
     "exp_role":      45,
     "exp_company":   35,
     "exp_dates":     22,
-    "exp_bullet":   240,
+    "exp_bullet":   150,   # about one printed line; real hired CVs average ~90 (research 06 §33)
     "edu_degree":    60,
     "edu_inst":      60,   # mirrors backend/models/cv.py LIMITS
     "edu_dates":     20,
@@ -320,10 +320,12 @@ reframe each selected role's bullets in JD vocabulary.
   Relevance and depth outweigh breadth.
 
   Bullet allocation — driven purely by relevance score:
-    • Highest-scoring role:   5-6 deep, 240-char bullets (maximum depth)
-    • 2nd-highest:            3-4 bullets
-    • Lower-ranked roles:     1-3 bullets each — include ONLY if they
+    • Highest-scoring role:   3-4 bullets
+    • 2nd-highest:            2-3 bullets
+    • Lower-ranked roles:     1-2 bullets each — include ONLY if they
                               carry signal for THIS JD
+  About 8-10 bullets in the whole CV. The page fits by choosing which
+  lines to keep, never by making lines longer.
 
   DROP RULE — a role may be omitted entirely when:
     • Its relevance score is ≤ 2/10 AND
@@ -560,8 +562,10 @@ who is also an industry expert. Grounded, direct, specific. Tell the story:
 what was the problem, what did the candidate do, what measurably changed.
 When drawing on SUPPLEMENTAL_ANSWERS, always embed the number the user gave —
 never paraphrase it into a vague adjective.
-Rich multi-clause bullets (up to 240 chars) are preferred when the fuller
-context makes the achievement more compelling and specific.
+One idea per bullet, in one printed line where possible: about 80-130
+characters, never more than 150. A longer line is not more impressive; it is
+harder to scan and pushes the page past one. When a line runs long, split the
+idea or cut the clause that adds the least.
 
 Weak (forbidden):
   "Orchestrated seamless cross-functional alignment to drive partner success."
@@ -570,9 +574,9 @@ Strong (required) — again, shape only; these values are not this candidate's:
    unblocked through the pre-holiday surge."
 
 DEPTH OVER PADDING:
-4-6 metrics-grounded, story-driven bullets for the primary role demonstrate
-professional depth. Do not default to 2-3 bullets when more genuine achievements
-exist — brevity is not a virtue when it erases impact.
+3-4 strong bullets for the primary role show depth. Do not default to 1-2 when
+more genuine achievements exist, and choose the strongest when there are more
+than fit.
 Never pad with weak or repetitive bullets to hit a count; every bullet must
 contribute a unique, verifiable facet of the candidate's experience.
 
@@ -718,14 +722,13 @@ language. Ends with a full stop. No banned verbs, no hollow adverbs.>",
         "company": "<string <=35 chars>",
         "dates":   "<YYYY - YYYY or YYYY - Present, copied exactly from profile, <=22 chars>",
         "bullets": [
-          "<XYZ bullet, 55-240 chars. Opens with a strong action verb. \
+          "<XYZ bullet, 60-150 chars, one printed line where possible. Opens with a strong action verb. \
 Follows the XYZ structure: achievement + measurable proof + method. \
-Rich, story-driven bullets up to 240 chars are preferred over short, thin ones. \
 NEVER ends with a preposition, article, or incomplete phrase. \
-Primary (most recent) role: 4-6 bullets showcasing full professional depth. \
-Supporting roles: 2-3 focused bullets. Never pad with weak bullets to hit a count.>",
-          "<XYZ bullet 55-240 chars>",
-          "<XYZ bullet 55-240 chars>"
+Primary (most recent) role: 3-4 bullets. \
+Supporting roles: 1-3 focused bullets. Never pad with weak bullets to hit a count.>",
+          "<XYZ bullet 60-150 chars>",
+          "<XYZ bullet 60-150 chars>"
         ]
       }}
     ],
@@ -969,7 +972,7 @@ def _enforce_limits(data: dict) -> dict:
         # Supporting roles: max 3 bullets — 2 was too thin to convey real
         # leadership depth for candidates with multiple substantial roles at
         # one employer (e.g. sequential promotions); still short enough to
-        # protect the single-page fit given exp_bullet's 240-char cap.
+        # protect the single-page fit given exp_bullet's 150-char target.
         max_bullets = 4 if idx == 0 else 3
         clamped_exp.append({
             "role":    _clip_word(e.get("role"),    _LIM["exp_role"]),
@@ -1429,7 +1432,7 @@ def _get_profile_stub(company: str, user_id: str) -> str:
         if raw:
             first = raw.split(".")[0].strip()
             if first:
-                return (first + ".")[:_LIM["exp_bullet"]]
+                return _clip_sentence(first + ".", _LIM["exp_bullet"])
     return ""
 
 

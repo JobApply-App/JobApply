@@ -83,6 +83,12 @@ crossing it is left out.
   number (jezweb's 60% is a ceiling to expect, not a floor to force).
 - Most relevant bullet first; the most relevant role gets the most bullets.
 - No phrase, metric or opening verb repeated across bullets.
+- One idea per bullet, one printed line where possible: about 80-130
+  characters, never over 150 (2026-11-28). Real hired CVs average about 90
+  (`06-cv-generation.md` §28, §33); ours averaged about 165 under the old
+  "up to 240" rule, which left no room for readable type.
+- About 8-10 bullets in the whole CV: 3-4 for the most relevant role, 2-3 for
+  the next, 1-2 for others that carry signal.
 
 ### D. Selection and length
 
@@ -101,6 +107,7 @@ crossing it is left out.
 | Every bullet carries a number | Our own prompt | Pushes the model to invent or derive numbers; the founder rejected "100% weekly readiness" |
 | Derived approximations ("40 partners × 18 months ≈ 78 syncs") | Our own prompt | An estimate printed as a fact; Dice: invented metrics fail at interview |
 | "The page should feel FULL" | Our own prompt | Rewards padding; one-page fit is the template's job |
+| "Rich bullets up to 240 chars preferred"; 5-6 bullets for the top role | Our own prompt until 2026-11-28 | Lines twice as long as real CVs', and the code kept only 4 bullets of the top role anyway, so the rest were silently dropped |
 | Estimate a metric when none is given | jezweb | Same as derived numbers |
 | Choose the weakest confirmed verb (verb-evidence ladder) | coinluu | The founder accepted a stronger verb for the same act. Kept only its core: never upgrade participation to ownership of an outcome, execution to strategy |
 | Mark doubtful facts "[to confirm]" in the CV | coinluu | Our CV goes to a recruiter; doubtful facts are asked for with `missing_data` instead |
