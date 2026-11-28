@@ -334,6 +334,35 @@ def _seed_scraper_registry() -> None:
         "user_id":      "default",
     })
 
+    # ── Ashby and HiBob (verified live 2026-11-28) ──────────────────────────
+    # Israel-or-remote counts that day. Before Mobileye, whose 150 postings
+    # alone could fill MAX_RELEVANT_JOBS. Verint and Snyk are on Ashby too but
+    # had no job in Israel, only remote ones abroad, so they are left out.
+    default_companies += [
+        {"company_name": name, "company_url": url, "adapter": adapter, "user_id": "default"}
+        for name, url, adapter in [
+            ("Lemonade",    "https://jobs.ashbyhq.com/lemonade",   "ashby"),   # 26, 19 in Israel
+            ("Moon Active", "https://jobs.ashbyhq.com/moonactive", "ashby"),   # 16, all Tel Aviv
+            ("Finout",      "https://jobs.ashbyhq.com/finout",     "ashby"),   # 12, 3 in Israel
+            ("HoneyBook",   "https://jobs.ashbyhq.com/honeybook",  "ashby"),   # 2
+            ("Sapiens",     "https://sapiens.careers.hibob.com",   "hibob"),   # 41, 2 in Israel
+        ]
+    ]
+
+    # ── SmartRecruiters and Eightfold (verified live 2026-11-28) ────────────
+    # Israel only: both lists are filtered to Israel server-side. Each posting
+    # costs one detail call for its JD, so these go after the one-call boards.
+    default_companies += [
+        {"company_name": name, "company_url": url, "adapter": adapter, "user_id": "default"}
+        for name, url, adapter in [
+            ("Check Point", "https://jobs.smartrecruiters.com/CheckPointSoftwareTechnologies2", "smartrecruiters"),  # 39
+            ("Teva",      "https://www.careers.teva/careers?domain=tevapharm.com",          "eightfold"),  # 32 (v2 API)
+            ("Microsoft", "https://apply.careers.microsoft.com/careers?domain=microsoft.com", "eightfold"),  # 22
+            ("Amdocs",    "https://jobs.amdocs.com/careers?domain=amdocs.com",              "eightfold"),  # 10
+            ("PayPal",    "https://paypal.eightfold.ai/careers?domain=paypal.com",          "eightfold"),  # 2
+        ]
+    ]
+
     # ── Lever EU: Mobileye (150 jobs, all in Israel, on 2026-11-28) ─────────
     # Its board is on jobs.eu.lever.co, which is why no Israeli company turned
     # up when only the US Lever API was probed. After the boards above, since
