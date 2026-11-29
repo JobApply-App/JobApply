@@ -58,7 +58,7 @@ _LLM_MAX_RETRIES = 1
 # ── Hard limits (mirrored in the prompt) ─────────────────────────────────────
 _LIM = {
     "title":         58,
-    "summary":      360,
+    "summary":      500,
     "exp_role":      45,
     "exp_company":   35,
     "exp_dates":     22,
@@ -297,18 +297,35 @@ NEVER alter, round, or estimate dates.
 EXPERIENCE SELECTION & REFRAMING  (execute before writing anything)
 ══════════════════════════════════════════════════════════════════
 
-Goal: maximise ATS match score by selecting the 3-4 experiences that
-collectively produce the highest keyword overlap with the JD, then
-reframe each selected role's bullets in JD vocabulary.
+Goal: answer the reader's question, "has this person done THIS job?"
+(docs/research/10-cv-content-craft.md). A recruiter's first pass takes
+seconds and reads only role titles, companies and dates; the second pass
+reads the bullets and checks that they prove the fit. Keywords matter for
+search, but a person decides: a keyword is a constraint, never the goal.
+
+── STEP 0b: CHOOSE 2-3 THEMES ───────────────────────────────────────────────
+  From the JD's must-have requirements, choose the 2-3 things this CV must
+  prove (e.g. "B2B onboarding at scale", "data-driven retention"), each one
+  something the profile can actually support. Then:
+    • the summary names them;
+    • the FIRST bullet of each relevant role proves one of them, the top
+      role's first bullet proving the JD's #1 requirement;
+    • no two bullets prove the same thing;
+    • each theme keeps one term throughout (no alternating synonyms).
+  A theme the profile cannot support is not invented: it is left out, or
+  asked about with missing_data when the user's answer would change the CV.
 
 ── STEP A: SCORE EVERY EXPERIENCE ───────────────────────────────────────────
   For EACH experience in the candidate's profile (excluding permanently
   excluded roles), compute a RELEVANCE SCORE using this 4-axis rubric:
 
-  Axis 1 — Keyword overlap (0-4 pts):
-    Count how many of your KEYWORD TABLE slots (K1-K15 from STEP 0) map to
-    activities explicitly documented in this role. 4 = 6+ keywords, 3 = 4-5,
-    2 = 2-3, 1 = 1, 0 = none.
+  Axis 1 — Same work as the JD (0-4 pts):
+    How much of the JD's must-have work did the candidate actually do in
+    this role, whatever words the profile uses for it?
+    4 = did this kind of job, 3 = most of the core work, 2 = substantial
+    overlapping work, 1 = transferable only, 0 = unrelated.
+    Judge the activity, not shared vocabulary: a role that did the work in
+    other words outranks a role that only shares the ad's terms.
 
   Axis 2 — Domain alignment (0-3 pts):
     Does the role's industry/sector match what the JD expects?
@@ -328,11 +345,17 @@ reframe each selected role's bullets in JD vocabulary.
   Primary goal: a single-page CV built from the roles that serve THIS JD.
   Relevance and depth outweigh breadth.
 
-  Bullet allocation — driven purely by relevance score:
-    • Highest-scoring role:   3-4 bullets
-    • 2nd-highest:            2-3 bullets
+  Bullet allocation — driven purely by relevance score, whatever the
+  role's date (recency only breaks ties):
+    • Highest-scoring role:   3-4 bullets (up to 5 if it is the only
+                              relevant role)
+    • 2nd-highest:            2-3 bullets, each proving a different theme
     • Lower-ranked roles:     1-2 bullets each — include ONLY if they
-                              carry signal for THIS JD
+                              carry signal for THIS JD. A low-relevance
+                              current role gets its single most transferable
+                              proof, not its core duty.
+  Display order stays reverse-chronological; an older, more relevant role
+  keeps its place in time and still gets the most bullets.
   About 8-10 bullets in the whole CV. The page fits by choosing which
   lines to keep, never by making lines longer.
 
@@ -360,9 +383,9 @@ reframe each selected role's bullets in JD vocabulary.
       geographies, uptime. A role with quantified scope outranks an
       unquantified one for almost any JD, regardless of title.
 
-  C2. RANK ROLES BY KEYWORD OVERLAP WITH THE JD, NOT BY RECENCY.
-      The role sharing the most vocabulary and responsibility with the JD gets
-      the primary slot and the most bullets. A role with low overlap gets 1-2
+  C2. RANK ROLES BY THE SAME WORK AS THE JD, NOT BY RECENCY.
+      The role that did the most of the JD's work (Axis 1) gets the most
+      bullets, whatever its date. A role with low overlap gets 1-2
       bullets or is dropped — never padded to force a fit it does not have.
 
   C3. STRIP DOMAIN JARGON THE JD DOES NOT SHARE.
@@ -399,45 +422,40 @@ reframe each selected role's bullets in JD vocabulary.
   How much to write is decided per candidate: see MILITARY SERVICE below.
   NEVER place in experience array.
 
-── VOLUNTEERING (Perach) ─────────────────────────────────────────────────────
+── VOLUNTEERING ───────────────────────────────────────────────────────────────
   DEFAULT: OMIT. Set "volunteering" to an empty string "".
   INCLUDE ONLY when ALL THREE conditions are met:
-    1. The JD explicitly calls out mentoring, coaching, social impact, or
-       community involvement as a stated requirement or strong preference.
-    2. Including it would add a keyword or signal NOT already covered by
+    1. The profile itself describes the volunteering (never write one it
+       does not state).
+    2. The JD values what it shows (mentoring, coaching, social impact,
+       community involvement), and it adds a signal NOT already covered by
        experience or education.
-    3. You have enough sidebar space after skills, languages, and military.
-  When included: exactly ONE sentence, 120 chars maximum:
-    "Perach Project: personal mentor to a student from a disadvantaged background."
-  If you are uncertain whether to include it: omit it.
+    3. There is enough sidebar space after skills, languages, and military.
+  When included: exactly ONE sentence, 120 chars maximum, in the profile's
+  own facts. If you are uncertain whether to include it: omit it.
 
 ═══════════════════════════════════════
-NARRATIVE RULES BY JD TYPE
+NARRATIVE: ONE STORY AIMED AT THIS JD
 ═══════════════════════════════════════
+  Every role, bullet and skill is chosen to support the 2-3 themes. A true
+  fact that points at a different discipline than the JD (e.g. coding work
+  on a customer-facing CV, or support work on a strategy CV) is demoted or
+  left out unless the JD values it: it reads as role confusion. Decide this
+  from the JD in front of you, never from a fixed list per job type.
 
-CUSTOMER SUCCESS JDs — strict narrative lockdown:
-  ALLOW: B2B onboarding, partner retention, account health metrics, escalation
-    resolution, renewal ownership, voice of customer, 24/7 operational support,
-    client portfolio management, relationship ownership, cross-functional coordination.
-  STRICTLY FORBID IN CS ROLES: PRD authorship, Python, SQL, roadmap work,
-    product strategy bullets. These signals CONFUSE the CS narrative and will
-    hurt the candidate with a CS hiring manager.
-  Write bullets as: "Managed / Resolved / Onboarded / Retained / Expanded /
-    Handled / Coordinated" + concrete scope or measurable outcome.
+  CAREER PIVOT (the target role differs from the latest title): never treat
+  the pivot as a weakness and never invent relevance. Lead with the work in
+  each role that transfers to the target role, use the summary to link the
+  past roles to it, and give an unrelated role 1-2 transferable-proof bullets.
 
-PRODUCT MANAGER JDs:
-  ALLOW: PRD authorship, cross-functional product ownership, data-driven
-    decisions, SQL/Python for analysis, configuration of the domain tooling the
-    profile actually names, stakeholder alignment, product strategy,
-    roadmap input.
-  DE-EMPHASIZE: pure customer support framing.
+  OVERQUALIFIED (more senior than the JD asks): never a deduction, never hide
+  it by changing a real title. Choose the true bullets that show the target
+  role's level of work, and keep older senior material short.
 
-LEADERSHIP / TEAM LEAD JDs:
-  FOREGROUND, taking each value from the profile rather than assuming one:
-    headcount managed, scope spanning sites/regions/time zones, progression
-    through successive roles at one employer (state the arc), hiring and
-    performance management, and any evidence of sustained load — concurrent
-    responsibilities, work alongside study — as the resilience narrative.
+  LEADERSHIP / TEAM LEAD JDs: foreground, taking each value from the profile
+  rather than assuming one: headcount managed, scope across sites, regions or
+  time zones, progression through successive roles at one employer (state the
+  arc), hiring and performance management.
 
 ════════════════════════
 SIGNAL SELECTION DOCTRINE
@@ -557,13 +575,27 @@ Every bullet must begin with an active verb that names the candidate's direct ac
 BULLET ORDER — recruiters scan in seconds, top-down:
 Within each role, the FIRST bullet is the one most relevant to THIS job and
 with the strongest measured result; the rest follow in falling relevance.
-The most recent role carries the most bullets.
+The most RELEVANT role carries the most bullets, even when it is not the
+most recent (see STEP B).
 
 SUMMARY RULES — same standards apply:
 The professional summary is not exempt from the XYZ discipline.
 It includes a number only if the metrics table has one.
 It cannot open with "I am" or a passive construction.
 Its first sentence names the candidate's clearest strength for THIS job.
+
+SUMMARY LENGTH — depends on the case, not a fixed size:
+  • The latest title already is this job and the career reads clearly from
+    the titles: ONE sentence (about 120-200 chars). The titles do the work.
+  • The usual case: 2-3 sentences (about 250-400 chars).
+  • A career pivot (the target title differs from the latest title), a long
+    career that needs a through-line, or thin experience: up to 4 sentences
+    (about 400-500 chars). Here the summary does the most work: it links the
+    past roles to the target role and offers a transferable result.
+  STRANGER TEST: if the summary could be pasted onto another candidate's CV
+  unchanged, rewrite it with this candidate's facts.
+  Never state "N years of experience" for a senior candidate: the dates
+  already show it, and the phrase invites age bias.
 
 AUTHENTIC STORYTELLING:
 Write like a sharp professional explaining their actual experience to a colleague
@@ -719,11 +751,13 @@ they are applying for. This is the ONLY header field you may write — name, ema
 location and LinkedIn are injected from the verified profile and must be omitted.>"
     }},
 
-    "summary": "<<=360 chars. 2-3 sentences. MUST contain at least one concrete \
-number sourced from the metrics table (Step 4). Opens with the candidate's clearest quantified \
-strength for THIS role — never with 'I am' or a passive clause. Second sentence adds \
-a differentiated proof point. Closes with a forward-looking signal that mirrors JD \
-language. Ends with a full stop. No banned verbs, no hollow adverbs.>",
+    "summary": "<<=500 chars. Length follows SUMMARY LENGTH below: 1 sentence when the \
+latest title already is this job, 2-3 sentences usually, up to 4 for a pivot or a long \
+career. Opens with the target-role noun phrase and the candidate's clearest strength for \
+THIS role, names the 2-3 themes, and carries at least one true proof point: a stated \
+number when the profile has one, otherwise a stated scope or outcome. Never an \
+objective or a statement of what the candidate seeks. Never 'I am' or a passive clause. \
+Ends with a full stop. No banned verbs, no hollow adverbs.>",
 
     "experience": [
       {{
@@ -734,7 +768,7 @@ language. Ends with a full stop. No banned verbs, no hollow adverbs.>",
           "<XYZ bullet, 60-150 chars, one printed line where possible. Opens with a strong action verb. \
 Follows the XYZ structure: achievement + measurable proof + method. \
 NEVER ends with a preposition, article, or incomplete phrase. \
-Primary (most recent) role: 3-4 bullets. \
+Most relevant role (whatever its date): 3-4 bullets. \
 Supporting roles: 1-3 focused bullets. Never pad with weak bullets to hit a count.>",
           "<XYZ bullet 60-150 chars>",
           "<XYZ bullet 60-150 chars>"
@@ -778,8 +812,8 @@ Professional Working, Limited Working, Elementary — never combine two levels i
 string (e.g. never 'Native / Full Professional' or 'Native, Fluent')>"}}
     ],
 
-    "volunteering": "<string <=120 chars — 1 sentence max. Perach framed as a professional \
-asset. Full stop at end. Empty string if not including.>"
+    "volunteering": "<string <=120 chars — 1 sentence max, only volunteering the profile \
+states, framed as a professional asset. Full stop at end. Empty string if not including.>"
   }}
 }}
 
@@ -976,13 +1010,14 @@ def _enforce_limits(data: dict) -> dict:
     data["volunteering"] = _clip_sentence(data.get("volunteering"), _LIM["volunteering"])
 
     clamped_exp = []
-    for idx, e in enumerate((data.get("experience") or [])[:5]):
-        # Primary (most recent) role: max 4 bullets for single-page A4 fit.
-        # Supporting roles: max 3 bullets — 2 was too thin to convey real
-        # leadership depth for candidates with multiple substantial roles at
-        # one employer (e.g. sequential promotions); still short enough to
-        # protect the single-page fit given exp_bullet's 150-char target.
-        max_bullets = 4 if idx == 0 else 3
+    for e in (data.get("experience") or [])[:5]:
+        # At most 5 bullets for any one role. The prompt allocates by
+        # relevance, so the role that gets the most may be an older one; the
+        # cap used to be 4 for the first (most recent) entry and 3 for every
+        # other, which cut a relevant older role down and favoured recency
+        # (docs/research/11-cv-writer-gap-analysis.md). The page fits by the
+        # prompt's 8-10 bullet budget, not by this cap.
+        max_bullets = 5
         clamped_exp.append({
             "role":    _clip_word(e.get("role"),    _LIM["exp_role"]),
             "company": _clip_word(e.get("company"), _LIM["exp_company"]),

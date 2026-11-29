@@ -58,7 +58,7 @@ from pydantic import (
 # tailor.py imports these so its _LIM table cannot drift from the model.
 LIMITS: dict[str, int] = {
     "target_title":   58,
-    "summary":       360,
+    "summary":       500,
     "exp_role":       45,
     "exp_company":    35,
     "exp_dates":      22,
@@ -242,7 +242,7 @@ class CVDataSchema(_Base):
     """
     header:  CVHeader = Field(default_factory=CVHeader)
     summary: str = Field(default="", max_length=LIMITS["summary"],
-                         description="2-3 sentences, opening with a quantified strength.")
+                         description="1-4 sentences by case (see tailor SUMMARY LENGTH), with a true proof point.")
 
     experience: List[ExperienceEntry] = Field(default_factory=list)
     education:  List[EducationEntry]  = Field(default_factory=list)

@@ -552,7 +552,7 @@ def _flatten(cv_data: dict, user_id: str, contact: dict | None = None,
 
     # ── LLM-generated content ─────────────────────────────────────────────────
     flat["title"]   = _t((clean.get("header") or {}).get("target_title", ""), 58)
-    flat["summary"] = _t(clean.get("summary", ""), 400)
+    flat["summary"] = _t(clean.get("summary", ""), 500)
 
     # ── Language: page direction and section headings ────────────────────────
     locale = cv_locale if cv_locale in _LABELS else detect_cv_locale(clean)
