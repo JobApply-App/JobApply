@@ -56,7 +56,7 @@ jobs:
     # _guard_linkedin_request()) refuses to contact LinkedIn unless BOTH are
     # set — this is deliberately not overridable by accident, so both are
     # supplied explicitly below rather than defaulted.
-    timeout-minutes: 30
+    timeout-minutes: 60      # up to 100 list pages + 200 detail calls, with polite delays and 429 backoff
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
@@ -92,14 +92,70 @@ jobs:
           # Leave the secret unset/empty to scrape directly with no
           # proxy, same as a local run without PROXY_LIST configured.
           PROXY_LIST: ${{ secrets.PROXY_LIST }}
+        # 200 jobs NOT already in linkedin.jobs per run, from the last 7 days:
+        # it pages past the ones earlier runs saved, so each run reaches
+        # deeper until the week is covered, then keeps up with new postings.
+        # Until 2026-11-28 this was --hours 12 with pages stepped by 25 while
+        # LinkedIn returns 10 cards per request: ~40 jobs a run, most skipped.
+        # LinkedIn's guest search stops serving at start≈1000, so one query
+        # sees at most ~1000 jobs of the week. --max-pages 100 reaches that.
         run: |
           python backend/scripts/linkedin_israel_jobs.py \
             --allow-linkedin-request \
-            --hours 12
-        # No `continue-on-error` / `|| true` anywhere in this job — a
+            --hours 168 \
+            --target-new 200 \
+            --max-pages 100
+        # No `continue-on-error` / `|| true` in this step — a
         # non-zero exit from the scraper (network failure, LinkedIn
         # blocking, a Postgres upsert failure, or the safety gate itself
         # refusing to run) fails this step, which fails the job, which
         # shows red in the Actions tab and in any branch-protection status
         # check. stdout/stderr are already GitHub Actions' captured step
         # log by default — no extra plumbing needed for log visibility.
+
+      - name: Search LinkedIn by company (companies we cannot read directly)
+        # The run above takes the newest jobs in all of Israel, capped at
+        # 8 pages, so a company's few postings rarely make it in (two runs on
+        # 2026-11-28: Elbit 3, Google 1, IAI and Rafael 0). A keyword search
+        # for the company's name returned ~10 of its own Israeli jobs per page
+        # for each of these. They have no public ATS API we can use instead:
+        #   IAI, Rafael          — careers sites answer 247 (bot wall)
+        #   Elbit                — elbitsystems.com answers 403; own Next.js site
+        #   Google, Apple, Meta  — own JS-rendered systems, no public list API
+        #   Cellebrite, monday.com, Wix, Playtika — own sites, no adapter
+        # Companies with an adapter (Greenhouse, Lever, Comeet, Workday,
+        # Ashby, HiBob, SmartRecruiters, Eightfold) are not searched here.
+        # One page per company (25 cards), last 24h: the upsert dedups the
+        # overlap between the two daily runs. Runs even if the step above
+        # failed; one company failing doesn't stop the others, but fails the
+        # step at the end so it still shows red.
+        if: ${{ !cancelled() }}
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          ALLOW_LINKEDIN_SCRAPE: "true"
+          PROXY_LIST: ${{ secrets.PROXY_LIST }}
+        run: |
+          failed=0
+          while IFS= read -r company; do
+            [ -z "$company" ] && continue
+            echo "::group::$company"
+            python backend/scripts/linkedin_israel_jobs.py \
+              --allow-linkedin-request \
+              --keywords "$company" \
+              --hours 24 \
+              --max-pages 1 || { echo "::warning::LinkedIn search failed for $company"; failed=1; }
+            echo "::endgroup::"
+            sleep 5
+          done <<'COMPANIES'
+          Israel Aerospace Industries
+          Rafael Advanced Defense Systems
+          Elbit Systems
+          Google
+          Apple
+          Meta
+          Cellebrite
+          monday.com
+          Wix
+          Playtika
+          COMPANIES
+          exit $failed

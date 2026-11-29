@@ -334,6 +334,67 @@ def _seed_scraper_registry() -> None:
         "user_id":      "default",
     })
 
+    # ── Ashby and HiBob (verified live 2026-11-28) ──────────────────────────
+    # Israel-or-remote counts that day. Before Mobileye, whose 150 postings
+    # alone could fill MAX_RELEVANT_JOBS. Verint and Snyk are on Ashby too but
+    # had no job in Israel, only remote ones abroad, so they are left out.
+    default_companies += [
+        {"company_name": name, "company_url": url, "adapter": adapter, "user_id": "default"}
+        for name, url, adapter in [
+            ("Lemonade",    "https://jobs.ashbyhq.com/lemonade",   "ashby"),   # 26, 19 in Israel
+            ("Moon Active", "https://jobs.ashbyhq.com/moonactive", "ashby"),   # 16, all Tel Aviv
+            ("Finout",      "https://jobs.ashbyhq.com/finout",     "ashby"),   # 12, 3 in Israel
+            ("HoneyBook",   "https://jobs.ashbyhq.com/honeybook",  "ashby"),   # 2
+            ("Sapiens",     "https://sapiens.careers.hibob.com",   "hibob"),   # 41, 2 in Israel
+        ]
+    ]
+
+    # ── SmartRecruiters and Eightfold (verified live 2026-11-28) ────────────
+    # Israel only: both lists are filtered to Israel server-side. Each posting
+    # costs one detail call for its JD, so these go after the one-call boards.
+    default_companies += [
+        {"company_name": name, "company_url": url, "adapter": adapter, "user_id": "default"}
+        for name, url, adapter in [
+            ("Check Point", "https://jobs.smartrecruiters.com/CheckPointSoftwareTechnologies2", "smartrecruiters"),  # 39
+            ("Teva",      "https://www.careers.teva/careers?domain=tevapharm.com",          "eightfold"),  # 32 (v2 API)
+            ("Microsoft", "https://apply.careers.microsoft.com/careers?domain=microsoft.com", "eightfold"),  # 22
+            ("Amdocs",    "https://jobs.amdocs.com/careers?domain=amdocs.com",              "eightfold"),  # 10
+            ("PayPal",    "https://paypal.eightfold.ai/careers?domain=paypal.com",          "eightfold"),  # 2
+        ]
+    ]
+
+    # ── Lever EU: Mobileye (150 jobs, all in Israel, on 2026-11-28) ─────────
+    # Its board is on jobs.eu.lever.co, which is why no Israeli company turned
+    # up when only the US Lever API was probed. After the boards above, since
+    # 150 postings alone could fill MAX_RELEVANT_JOBS.
+    default_companies.append({
+        "company_name": "Mobileye",
+        "company_url":  "https://jobs.eu.lever.co/mobileye",
+        "adapter":      "lever",
+        "user_id":      "default",
+    })
+
+    # ── Workday: employers with Israeli offices (probed 2026-11-28) ─────────
+    # Israel only (WorkdayBoardAdapter, Ron's call). Counts are the Israel
+    # location facet that day. Last in the list: each costs up to 50 detail
+    # calls per sync, and Workday's Cloudflare refuses Python clients after a
+    # burst (curl from the same machine still got 200), so they may come back
+    # empty with a "refused" warning rather than push the boards above out.
+    workday_sites = [
+        ("NVIDIA",              "https://nvidia.wd5.myworkdayjobs.com/NVIDIAExternalCareerSite"),  # 389
+        ("KLA",                 "https://kla.wd1.myworkdayjobs.com/Search"),                        # 87
+        ("Applied Materials",   "https://amat.wd1.myworkdayjobs.com/External"),                     # 80
+        ("Intel",               "https://intel.wd1.myworkdayjobs.com/External"),                    # 36
+        ("HP",                  "https://hp.wd5.myworkdayjobs.com/ExternalCareerSite"),             # 15
+        ("Salesforce",          "https://salesforce.wd12.myworkdayjobs.com/External_Career_Site"),  # 15
+        ("Motorola Solutions",  "https://motorolasolutions.wd5.myworkdayjobs.com/Careers"),         # 15
+        ("Marvell",             "https://marvell.wd1.myworkdayjobs.com/MarvellCareers"),            # 12
+    ]
+    default_companies += [
+        {"company_name": name, "company_url": url, "adapter": "workday", "user_id": "default"}
+        for name, url in workday_sites
+    ]
+
     for cfg in default_companies:
         scraper = scraper_from_config(cfg)
         if scraper:

@@ -321,7 +321,7 @@ export async function startAnalysis(url: string): Promise<ApiFeedJob> {
 /** The CV designs, and the one this user opens new CVs in. */
 export async function fetchTemplates(): Promise<{ templates: import('./apiTypes').TemplateInfo[]; defaultTemplate: string }> {
   const data = await get<{ templates: import('./apiTypes').TemplateInfo[]; default_template?: string }>('/api/resumes/templates')
-  return { templates: data.templates, defaultTemplate: data.default_template ?? 't2_modern' }
+  return { templates: data.templates, defaultTemplate: data.default_template ?? 'midnight' }
 }
 
 /** Make this design the one every new CV opens in. */

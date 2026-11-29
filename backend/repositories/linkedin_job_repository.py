@@ -242,6 +242,25 @@ def _dedupe_by_business_key(records: list[dict]) -> tuple[list[dict], int]:
     return list(by_key.values()), len(records) - len(by_key)
 
 
+def existing_linkedin_job_ids(ids: list[str], *, session: Optional[Session] = None) -> set[str]:
+    """
+    Which of these LinkedIn job ids are already in linkedin.jobs. One SELECT.
+    Lets the scraper skip jobs it saved on an earlier run and page deeper
+    (linkedin_israel_jobs.py --target-new). A DB error raises: a silent
+    empty set would make every card look new, the old behaviour, unnoticed.
+    """
+    if not ids:
+        return set()
+    owns_session = session is None
+    session = session or get_pg_session()
+    try:
+        q = select(_TABLE.c.linkedin_job_id).where(_TABLE.c.linkedin_job_id.in_(list(set(ids))))
+        return {row.linkedin_job_id for row in session.execute(q)}
+    finally:
+        if owns_session:
+            session.close()
+
+
 def bulk_upsert_jobs(
     records: list[dict],
     *,

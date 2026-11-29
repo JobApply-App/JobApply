@@ -15,10 +15,10 @@ jobs while logged out. It supports:
     - keywords
     - location
     - f_TPR   (time posted range, in seconds -> r86400 = last 24 hours)
-    - start   (pagination offset, 25 results per "page")
+    - start   (card offset; a request returns 10 cards)
 
 The script pulls results in BATCHES of `batch_size` pages (default 1 page
-= 25 jobs per request), with a delay between each request and a longer
+= 10 jobs per request), with a delay between each request and a longer
 delay between batches, to stay polite and reduce the chance of getting
 rate-limited or blocked. Individual page/detail fetches also retry with
 exponential backoff on 429/5xx before giving up on that one page/job.
@@ -90,7 +90,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Optional
+from typing import Callable, Optional
 
 import requests
 from bs4 import BeautifulSoup
@@ -106,6 +106,7 @@ from backend.repositories.linkedin_job_repository import (  # noqa: E402
     DEFAULT_BATCH_SIZE,
     UpsertStats,
     bulk_upsert_jobs,
+    existing_linkedin_job_ids,
 )
 from backend.repositories.all_jobs_repository import (  # noqa: E402
     AllJobsUpsertStats,
@@ -114,10 +115,13 @@ from backend.repositories.all_jobs_repository import (  # noqa: E402
 from backend.services.linkedin_job_normalize import (  # noqa: E402
     build_normalized_job,
     compute_data_hash,
+    extract_linkedin_job_id,
 )
 
 BASE_URL = "https://www.linkedin.com/jobs-guest/jobs/api/seeMoreJobPostings/search"
-RESULTS_PER_PAGE = 25  # LinkedIn's guest API pages in chunks of 25
+# The guest API returns 10 cards per request (measured 2026-11-28), and
+# `start` is a card offset. Stepping by 25 skipped 15 of every 25 cards, so
+# the next offset is always start + the number of cards actually returned.
 
 HEADERS = {
     "User-Agent": (
@@ -339,7 +343,7 @@ def fetch_page(
     hours: int, start: int, timeout: int = 15,
     rate_tracker: Optional[RateLimitTracker] = None,
 ) -> Optional[str]:
-    """Fetch one page (25 results) of raw HTML from the guest API, retrying
+    """Fetch one page (10 cards) of raw HTML from the guest API, retrying
     with exponential backoff on 429/5xx before giving up on this page."""
     params = build_params(keywords, location, hours, start)
 
@@ -421,53 +425,72 @@ def scrape_jobs_in_batches(
     delay_between_requests: float,
     delay_between_batches: float,
     rate_tracker: Optional[RateLimitTracker] = None,
+    target_new: Optional[int] = None,
+    known_ids: Optional[Callable[[list[str]], set[str]]] = None,
 ) -> list[JobListing]:
     """
     Pull job pages in batches.
 
-    max_pages: total number of 25-result pages to fetch overall.
+    max_pages: total number of requests (pages of up to 10 cards) overall.
     batch_size: how many pages to fetch per batch before the longer pause.
+    target_new: stop once this many cards not already saved were collected.
+        With known_ids, a card whose LinkedIn id is already in linkedin.jobs
+        is skipped, so each run goes deeper than the last instead of
+        re-reading the same newest jobs. Without target_new, every card is
+        collected as before.
     """
     all_jobs: list[JobListing] = []
     seen_urls = set()
-
+    already_saved = 0
+    start = 0
     session = requests.Session()
 
     for batch_start_page in range(0, max_pages, batch_size):
         batch_pages = range(batch_start_page, min(batch_start_page + batch_size, max_pages))
         print(f"\n--- Batch: pages {batch_start_page}-{batch_start_page + len(list(batch_pages)) - 1} ---")
 
-        empty_page_seen = False
+        stop = False
         for page_num in batch_pages:
-            start = page_num * RESULTS_PER_PAGE
             print(f"  Fetching page {page_num} (start={start})...")
 
             html = fetch_page(session, keywords, location, hours, start, rate_tracker=rate_tracker)
             if html is None:
+                start += 10        # skip past a page that kept failing rather than retry it forever
                 continue
 
             page_jobs = parse_jobs(html)
             if not page_jobs:
                 print("  No more jobs found on this page - stopping early.")
-                empty_page_seen = True
+                stop = True
                 break
+            start += len(page_jobs)
 
-            new_count = 0
-            for job in page_jobs:
-                if job.job_url not in seen_urls:
-                    seen_urls.add(job.job_url)
-                    all_jobs.append(job)
-                    new_count += 1
+            fresh = [j for j in page_jobs if j.job_url not in seen_urls]
+            seen_urls.update(j.job_url for j in fresh)
+            if known_ids is not None:
+                ids = {j.job_url: extract_linkedin_job_id(j.job_url) for j in fresh}
+                saved = known_ids([i for i in ids.values() if i])
+                before = len(fresh)
+                fresh = [j for j in fresh if ids[j.job_url] not in saved]
+                already_saved += before - len(fresh)
+            all_jobs.extend(fresh)
 
-            print(f"  Got {len(page_jobs)} jobs ({new_count} new).")
+            print(f"  Got {len(page_jobs)} jobs ({len(fresh)} new).")
+            if target_new is not None and len(all_jobs) >= target_new:
+                print(f"  Reached {target_new} new jobs - stopping.")
+                all_jobs = all_jobs[:target_new]
+                stop = True
+                break
             time.sleep(delay_between_requests)
 
-        if empty_page_seen:
+        if stop:
             break
 
         print(f"--- End of batch. Total collected so far: {len(all_jobs)} ---")
         time.sleep(delay_between_batches)
 
+    if known_ids is not None:
+        print(f"  Skipped {already_saved} job(s) already in linkedin.jobs.")
     return all_jobs
 
 
@@ -538,7 +561,10 @@ def main():
     parser.add_argument("--keywords", default="", help="Job keywords, e.g. 'Python Developer'")
     parser.add_argument("--location", default="Israel", help="Location filter")
     parser.add_argument("--hours", type=int, default=24, help="Only jobs posted within this many hours")
-    parser.add_argument("--max-pages", type=int, default=8, help="Total 25-result pages to fetch (max)")
+    parser.add_argument("--max-pages", type=int, default=8, help="Total requests (10 cards each) to fetch (max)")
+    parser.add_argument("--target-new", type=int, default=None,
+                        help="Keep paging, skipping jobs already in linkedin.jobs, until this many new ones "
+                             "(or --max-pages, or the end of the results). Needs the DB unless --skip-db.")
     parser.add_argument("--batch-size", type=int, default=2, help="Pages per batch before a longer pause")
     parser.add_argument("--request-delay", type=float, default=2.0, help="Seconds between individual requests")
     parser.add_argument("--batch-delay", type=float, default=6.0, help="Seconds between batches")
@@ -586,6 +612,8 @@ def main():
         delay_between_requests=args.request_delay,
         delay_between_batches=args.batch_delay,
         rate_tracker=rate_tracker,
+        target_new=args.target_new,
+        known_ids=existing_linkedin_job_ids if args.target_new and not args.skip_db else None,
     )
 
     if jobs:

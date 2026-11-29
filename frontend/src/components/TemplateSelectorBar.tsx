@@ -4,135 +4,137 @@ import { useI18n } from '@/contexts/I18nContext'
 import { TOKENS } from '@/lib/tokens'
 import type { TemplateInfo } from '@/lib/apiTypes'
 
-// ── Visual mini-thumbnails drawn via CSS (no images required) ─────────────────
+// ── Visual mini-thumbnails drawn via SVG (no images required) ─────────────────
+// Each one sketches its design's own colours, so they stay the same whether
+// or not the tile is selected (the tile's border marks the selection).
 
-function ClassicThumb({ selected }: { selected: boolean }) {
-  const ink = selected ? '#fff' : '#1A1A1A'
-  const line = selected ? 'rgba(255,255,255,0.35)' : '#ccc'
+function Lines({ x, ys, w, fill, opacity = 0.3 }: { x: number; ys: number[]; w: number; fill: string; opacity?: number }) {
   return (
-    <svg width={48} height={62} viewBox="0 0 48 62" style={{ borderRadius: 3 }}
-      fill="none" xmlns="http://www.w3.org/2000/svg">
-      <rect width={48} height={62} fill={selected ? '#2C2C2C' : '#fff'} />
-      {/* name bar */}
-      <rect x={8} y={6} width={32} height={4} rx={1} fill={ink} opacity={0.9} />
-      <rect x={13} y={12} width={22} height={2} rx={1} fill={ink} opacity={0.5} />
-      {/* rule */}
-      <rect x={4} y={17} width={40} height={0.75} fill={line} />
-      {/* section title */}
-      <rect x={4} y={21} width={14} height={1.5} rx={0.5} fill={ink} opacity={0.7} />
-      {/* body lines */}
-      {[27,31,35,39,43,47,51].map((y, i) => (
-        <rect key={i} x={4} y={y} width={i % 3 === 2 ? 28 : 40} height={1.2} rx={0.4} fill={ink} opacity={0.25} />
+    <>
+      {ys.map((y, i) => (
+        <rect key={i} x={x} y={y} width={i % 3 === 2 ? w * 0.65 : w} height={1} rx={0.4} fill={fill} opacity={opacity} />
       ))}
-    </svg>
+    </>
   )
 }
 
-function ModernThumb({ selected }: { selected: boolean }) {
-  const accent = '#0D9488'
-  const bg = selected ? '#134E4A' : '#F0FDFA'
+function Frame({ bg, children }: { bg: string; children: React.ReactNode }) {
   return (
     <svg width={48} height={62} viewBox="0 0 48 62" style={{ borderRadius: 3 }}
       fill="none" xmlns="http://www.w3.org/2000/svg">
       <rect width={48} height={62} fill={bg} />
-      {/* header strip */}
-      <rect width={48} height={14} fill={selected ? '#0F3D39' : '#115E59'} />
-      <rect x={5} y={4} width={20} height={3} rx={1} fill="white" opacity={0.9} />
-      <rect x={5} y={9} width={13} height={1.5} rx={0.5} fill="white" opacity={0.5} />
-      {/* accent line */}
-      <rect x={4} y={19} width={12} height={1} rx={0.5} fill={accent} />
-      {/* body lines */}
-      {[23,27,31,35,40,44,48,52].map((y, i) => (
-        <rect key={i} x={4} y={y} width={i % 3 === 1 ? 26 : 38} height={1} rx={0.4}
-          fill={selected ? 'rgba(255,255,255,0.4)' : '#475569'} opacity={0.35} />
-      ))}
-      {/* skill pills */}
-      <rect x={4} y={57} width={10} height={3} rx={1.5} fill={accent} opacity={0.25} />
-      <rect x={16} y={57} width={10} height={3} rx={1.5} fill={accent} opacity={0.25} />
-      <rect x={28} y={57} width={8} height={3} rx={1.5} fill={accent} opacity={0.25} />
+      {children}
     </svg>
   )
 }
 
-function ExecutiveThumb({ selected }: { selected: boolean }) {
-  const ink = selected ? '#fff' : '#2C2C2C'
-  const bg = selected ? '#2C2C2C' : '#FAFAF9'
+function DiagonalThumb() {
   return (
-    <svg width={48} height={62} viewBox="0 0 48 62" style={{ borderRadius: 3 }}
-      fill="none" xmlns="http://www.w3.org/2000/svg">
-      <rect width={48} height={62} fill={bg} />
-      {/* bottom name border */}
-      <rect x={4} y={4} width={22} height={3.5} rx={0.5} fill={ink} opacity={0.9} />
-      <rect x={4} y={9.5} width={14} height={1.5} rx={0.5} fill={ink} opacity={0.4} />
-      {/* thick rule */}
-      <rect x={0} y={15} width={48} height={2.5} fill={ink} opacity={0.85} />
-      {/* bold section strips */}
-      <rect x={0} y={21} width={48} height={4} rx={0} fill={ink} opacity={0.12} />
-      <rect x={3} y={22} width={12} height={1.8} rx={0.5} fill={ink} opacity={0.7} />
-      {/* body lines */}
-      {[29,33,37,42,46,50,54,58].map((y, i) => (
-        <rect key={i} x={4} y={y} width={i % 3 === 2 ? 24 : 38} height={1.2} rx={0.4} fill={ink} opacity={0.22} />
-      ))}
-    </svg>
+    <Frame bg="#fff">
+      <defs>
+        <linearGradient id="thumb-diag" x1="0" y1="0" x2="1" y2="0.4">
+          <stop offset="0" stopColor="#BE185D" /><stop offset="1" stopColor="#F97316" />
+        </linearGradient>
+      </defs>
+      <polygon points="0,0 48,0 48,11 0,16" fill="url(#thumb-diag)" />
+      <rect x={4} y={4} width={22} height={3} rx={1} fill="#fff" />
+      <rect x={4} y={21} width={14} height={1.6} rx={0.5} fill="#BE185D" />
+      <rect x={4} y={23.2} width={14} height={0.8} fill="#FDBA74" />
+      <Lines x={4} ys={[27, 31, 35, 39]} w={40} fill="#1B1F23" />
+      <rect x={4} y={44} width={12} height={1.6} rx={0.5} fill="#BE185D" />
+      <Lines x={4} ys={[49, 53, 57]} w={40} fill="#1B1F23" />
+    </Frame>
   )
 }
 
-function MinimalistThumb({ selected }: { selected: boolean }) {
-  const ink = selected ? '#fff' : '#18181B'
-  const bg = selected ? '#18181B' : '#fff'
-  const faint = selected ? 'rgba(255,255,255,0.4)' : '#A1A1AA'
+function MintThumb() {
   return (
-    <svg width={48} height={62} viewBox="0 0 48 62" style={{ borderRadius: 3 }}
-      fill="none" xmlns="http://www.w3.org/2000/svg">
-      <rect width={48} height={62} fill={bg} />
-      {/* thin name + underline, no color block */}
-      <rect x={6} y={7} width={26} height={3} rx={0.5} fill={ink} opacity={0.9} />
-      <rect x={6} y={12.5} width={16} height={1.2} rx={0.4} fill={faint} />
-      <rect x={6} y={17} width={36} height={0.6} fill={ink} opacity={0.8} />
-      {/* wide-tracked section label */}
-      <rect x={6} y={22} width={10} height={1.2} rx={0.4} fill={ink} opacity={0.7} />
-      {/* body lines, airy spacing */}
-      {[27,31.5,36,42,46.5,51].map((y, i) => (
-        <rect key={i} x={6} y={y} width={i % 3 === 2 ? 22 : 36} height={1} rx={0.4} fill={faint} />
-      ))}
-    </svg>
+    <Frame bg="#E9F7F0">
+      <rect x={3} y={3} width={42} height={12} rx={3} fill="#14532D" />
+      <circle cx={42} cy={4} r={7} fill="#4ADE80" opacity={0.3} />
+      <rect x={7} y={6.5} width={18} height={2.5} rx={1} fill="#fff" />
+      <rect x={7} y={10.5} width={12} height={1.2} rx={0.5} fill="#BBF7D0" />
+      <rect x={3} y={18} width={42} height={41} rx={3} fill="#fff" />
+      <rect x={7} y={22} width={12} height={1.6} rx={0.5} fill="#14532D" />
+      <rect x={33} y={26} width={8} height={2} rx={1} fill="#DCFCE7" />
+      <Lines x={7} ys={[30, 34, 38, 42]} w={34} fill="#1B1F23" />
+      <rect x={7} y={47} width={10} height={1.6} rx={0.5} fill="#14532D" />
+      <Lines x={7} ys={[51, 55]} w={34} fill="#1B1F23" />
+    </Frame>
   )
 }
 
-function TechModernThumb({ selected }: { selected: boolean }) {
-  const accent = '#14B8A6'
-  const sideBg = '#0F172A'
+function MidnightThumb() {
   return (
-    <svg width={48} height={62} viewBox="0 0 48 62" style={{ borderRadius: 3 }}
-      fill="none" xmlns="http://www.w3.org/2000/svg">
-      <rect width={48} height={62} fill="#fff" />
-      {/* dark sidebar */}
-      <rect x={0} y={0} width={17} height={62} fill={sideBg} />
-      <rect x={3} y={6} width={11} height={2.5} rx={0.5} fill="#fff" opacity={0.95} />
-      <rect x={3} y={11} width={8} height={1.2} rx={0.4} fill={accent} />
-      <rect x={3} y={18} width={6} height={1} rx={0.4} fill="#fff" opacity={0.35} />
-      <rect x={3} y={21} width={9} height={1} rx={0.4} fill="#fff" opacity={0.35} />
-      <rect x={3} y={30} width={7} height={1.2} rx={0.4} fill={accent} opacity={0.8} />
-      {[34,37,40].map((y, i) => (
-        <rect key={i} x={3} y={y} width={9} height={0.9} rx={0.3} fill="#fff" opacity={0.3} />
-      ))}
-      {/* main column */}
-      <rect x={21} y={7} width={11} height={1.4} rx={0.4} fill={accent} />
-      <rect x={21} y={10.5} width={24} height={0.8} fill={accent} opacity={0.6} />
-      {[15,19,23,29,33,37,43,47,51].map((y, i) => (
-        <rect key={i} x={21} y={y} width={i % 3 === 2 ? 16 : 24} height={1} rx={0.4}
-          fill={selected ? accent : '#475569'} opacity={0.3} />
-      ))}
-    </svg>
+    <Frame bg="#fff">
+      <rect width={48} height={14} fill="#172A46" />
+      <rect x={4} y={4} width={20} height={3} rx={1} fill="#fff" />
+      <rect x={4} y={9} width={13} height={1.2} rx={0.5} fill="#AFC6F2" />
+      <Lines x={32} ys={[4, 7, 10]} w={12} fill="#DCE6F7" opacity={0.7} />
+      <rect x={4} y={19} width={11} height={1.4} rx={0.5} fill="#3346B0" />
+      <rect x={17} y={19.5} width={27} height={0.6} fill="#C9D3EC" />
+      <Lines x={4} ys={[24, 28, 32, 36, 40]} w={40} fill="#1B1F23" />
+      <rect x={4} y={45} width={11} height={1.4} rx={0.5} fill="#3346B0" />
+      <rect x={17} y={45.5} width={27} height={0.6} fill="#C9D3EC" />
+      <Lines x={4} ys={[50, 54, 58]} w={40} fill="#1B1F23" />
+    </Frame>
   )
 }
 
-const THUMBS: Record<string, (p: { selected: boolean }) => React.JSX.Element> = {
-  t1_classic:    ClassicThumb,
-  t2_modern:     ModernThumb,
-  t3_executive:  ExecutiveThumb,
-  t4_minimalist: MinimalistThumb,
-  t5_techmodern: TechModernThumb,
+function EspressoThumb() {
+  return (
+    <Frame bg="#FBF6EF">
+      <rect x={10} y={4} width={28} height={3} rx={0.5} fill="#3B2A1E" />
+      <rect x={16} y={9} width={16} height={1.2} rx={0.5} fill="#6B5444" />
+      <rect x={4} y={12.5} width={40} height={4} rx={1.5} fill="#3B2A1E" />
+      <rect x={4} y={21} width={12} height={1.4} rx={0.5} fill="#3B2A1E" />
+      <rect x={18} y={21.5} width={26} height={0.6} fill="#3B2A1E" />
+      <Lines x={4} ys={[26, 30, 34, 38, 42]} w={40} fill="#2E2620" />
+      <rect x={4} y={47} width={12} height={1.4} rx={0.5} fill="#3B2A1E" />
+      <rect x={18} y={47.5} width={26} height={0.6} fill="#3B2A1E" />
+      <Lines x={4} ys={[52, 56]} w={40} fill="#2E2620" />
+    </Frame>
+  )
+}
+
+function SageThumb() {
+  return (
+    <Frame bg="#fff">
+      <rect width={16} height={62} fill="#DCE4D8" />
+      <rect width={48} height={13} fill="#DCE4D8" />
+      <rect x={3} y={4} width={22} height={3.2} rx={0.5} fill="#25352A" />
+      <rect x={3} y={9} width={12} height={1.2} rx={0.5} fill="#4E6B54" />
+      <rect x={3} y={17} width={8} height={1.4} rx={0.5} fill="#25352A" />
+      <Lines x={3} ys={[21, 24, 27, 33, 36]} w={10} fill="#25352A" opacity={0.35} />
+      <rect x={19} y={17} width={12} height={1.6} rx={0.5} fill="#25352A" />
+      <rect x={19} y={19.6} width={26} height={0.5} fill="#B9C8B4" />
+      <Lines x={19} ys={[23, 27, 31, 35, 39, 43, 47, 51, 55]} w={26} fill="#1E2A22" />
+    </Frame>
+  )
+}
+
+function AtsCleanThumb() {
+  return (
+    <Frame bg="#fff">
+      <rect x={4} y={4} width={22} height={3} rx={0.5} fill="#000" />
+      <rect x={4} y={9} width={30} height={1.1} rx={0.4} fill="#000" opacity={0.5} />
+      <rect x={4} y={15} width={14} height={1.4} rx={0.5} fill="#000" />
+      <rect x={4} y={17.3} width={40} height={0.5} fill="#000" />
+      <Lines x={4} ys={[21, 25, 29, 33, 37]} w={40} fill="#000" opacity={0.28} />
+      <rect x={4} y={42} width={12} height={1.4} rx={0.5} fill="#000" />
+      <rect x={4} y={44.3} width={40} height={0.5} fill="#000" />
+      <Lines x={4} ys={[48, 52, 56]} w={40} fill="#000" opacity={0.28} />
+    </Frame>
+  )
+}
+
+const THUMBS: Record<string, () => React.JSX.Element> = {
+  diagonal:  DiagonalThumb,
+  mint:      MintThumb,
+  midnight:  MidnightThumb,
+  espresso:  EspressoThumb,
+  sage:      SageThumb,
+  ats_clean: AtsCleanThumb,
 }
 
 // ── Component ─────────────────────────────────────────────────────────────────
@@ -189,7 +191,7 @@ export function TemplateSelectorBar({
                 position: 'relative',
               }}
             >
-              {Thumb && <Thumb selected={active} />}
+              {Thumb && <Thumb />}
               {rendering && (
                 <span
                   aria-hidden="true"

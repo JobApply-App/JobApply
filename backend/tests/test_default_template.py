@@ -22,10 +22,10 @@ USER = SimpleNamespace(user_id="u1")
 
 
 async def test_new_cvs_open_in_the_users_default(answers):
-    assert resumes._default_template("u1") == "t2_modern"
-    await resumes.set_default_template(resumes.DefaultTemplateRequest(template_id="t5_techmodern"), user=USER)
-    assert resumes._default_template("u1") == "t5_techmodern"
-    assert (await resumes.list_templates(user=USER))["default_template"] == "t5_techmodern"
+    assert resumes._default_template("u1") == "midnight"
+    await resumes.set_default_template(resumes.DefaultTemplateRequest(template_id="sage"), user=USER)
+    assert resumes._default_template("u1") == "sage"
+    assert (await resumes.list_templates(user=USER))["default_template"] == "sage"
 
 
 async def test_an_unknown_design_is_refused(answers):
@@ -34,6 +34,16 @@ async def test_an_unknown_design_is_refused(answers):
 
 
 def test_the_design_on_screen_wins_over_the_default(answers):
-    answers["cv_default_template"] = "t1_classic"
-    assert resumes._cv_template("u1", SimpleNamespace(template_id="t3_executive")) == "t3_executive"
-    assert resumes._cv_template("u1", SimpleNamespace()) == "t1_classic"
+    answers["cv_default_template"] = "ats_clean"
+    assert resumes._cv_template("u1", SimpleNamespace(template_id="espresso")) == "espresso"
+    assert resumes._cv_template("u1", SimpleNamespace()) == "ats_clean"
+
+
+def test_designs_saved_before_the_redesign_map_to_a_current_one(answers):
+    """The five designs replaced on 2026-11-29 are still saved as defaults
+    and may still be sent by an open tab; each maps to its closest new one."""
+    answers["cv_default_template"] = "t5_techmodern"
+    assert resumes._default_template("u1") == "sage"
+    assert resumes._cv_template("u1", SimpleNamespace(template_id="t2_modern")) == "midnight"
+    answers["cv_default_template"] = "gone"
+    assert resumes._default_template("u1") == "midnight"
