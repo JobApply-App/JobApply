@@ -10,7 +10,10 @@
 /* Espresso: warm cream page, a centred spaced-capitals name, and the contact
    details on a dark espresso strip. Headings carry a rule to the margin.
    The name's tracking (0.12em) and the headings' (0.08em) stay under the
-   0.145em point where extractors split words into letters. */
+   0.145em point where extractors split words into letters. Poppins needs
+   more margin than that: on CI's Chromium, 0.08-0.1em on capitals already
+   extracted as "C USTOMER SUC C ESS" and "EDUC ATION", so the title and
+   headings use 0.03-0.04em, which passes there. */
 @page { size: 210mm 297mm; margin: 0; }
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 html, body {
@@ -23,7 +26,7 @@ html, body {
 
 .header { flex-shrink: 0; text-align: center; margin-bottom: 12pt; }
 .hdr-name { font-size: 28pt; font-weight: 600; line-height: 1.1; text-transform: uppercase; letter-spacing: 0.12em; color: #3B2A1E; }
-.hdr-title { margin-top: 6pt; font-size: 10pt; font-weight: 500; text-transform: uppercase; letter-spacing: 0.1em; color: #6B5444; }
+.hdr-title { margin-top: 6pt; font-size: 10pt; font-weight: 500; text-transform: uppercase; letter-spacing: 0.04em; color: #6B5444; }
 .hdr-contact { margin-top: 9pt; background: #3B2A1E; color: #F5EBDD; border-radius: 8pt; padding: 5pt 12pt; font-size: 9.2pt; }
 .contact-line { display: inline; unicode-bidi: plaintext; }
 .contact-line:empty { display: none; }
@@ -37,7 +40,7 @@ html, body {
 
 .sec-title {
   display: flex; align-items: center; gap: 10pt; margin-bottom: 5pt;
-  font-size: 11pt; font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em; color: #3B2A1E;
+  font-size: 11pt; font-weight: 600; text-transform: uppercase; letter-spacing: 0.03em; color: #3B2A1E;
 }
 .sec-title::after { content: ""; flex: 1; height: 0.75pt; background: #3B2A1E; }
 
@@ -61,7 +64,7 @@ html, body {
 .edu-honors, .edu-coursework { display: block; font-size: 9.3pt; color: #5E5048; }
 
 .skill-cat + .skill-cat { margin-top: 4pt; }
-.skill-cat-label { display: block; font-size: 9pt; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: #3B2A1E; }
+.skill-cat-label { display: block; font-size: 9pt; font-weight: 600; text-transform: uppercase; letter-spacing: 0.03em; color: #3B2A1E; }
 .skill-items { display: block; }
 .lang-row { display: inline-block; margin-inline-end: 16pt; }
 .lang-name { font-weight: 600; color: #3B2A1E; }
