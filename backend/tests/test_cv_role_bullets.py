@@ -30,7 +30,13 @@ def _cv(**role) -> dict:
 def test_the_extraction_prompt_asks_for_verbatim_lines():
     assert '"bullets"' in agg._AGGREGATION_SYSTEM
     assert "verbatim" in agg._AGGREGATION_SYSTEM
-    assert "never summarise" in agg._AGGREGATION_SYSTEM
+    assert "never summarise" in " ".join(agg._AGGREGATION_SYSTEM.split())
+
+
+def test_a_hebrew_cv_line_is_stored_as_one_english_line():
+    # Profile facts are stored in English (migration c5a91b3e7d02); a Hebrew CV
+    # is translated line by line, not summarised.
+    assert "one faithful English line" in agg._AGGREGATION_SYSTEM
 
 
 def test_bullet_symbols_go_and_the_text_stays():

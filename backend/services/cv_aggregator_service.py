@@ -505,11 +505,13 @@ ABSOLUTE RULES:
   emit every distinct domain the candidate has operated in (Ops, Finance,
   Legal, Product, Insurance, SaaS, etc. are all valid separate domains).
 - Extract ALL experiences, including cross-functional roles and secondments.
-- "bullets" keeps the role's own text exactly as the CV writes it: one item per
-  bullet or line, in the CV's order and language, with every number, tool and
-  name. Copy, never summarise, merge, shorten or reword; drop only the bullet
-  symbol. A role described in a paragraph gets one item per sentence. A role
-  with no text under it gets []. "summary" is separate and stays 1-2 sentences.
+- "bullets" keeps the role's own text as the CV writes it: one item per bullet
+  or line, in the CV's order, with every number, tool and name. Copy, never
+  summarise, merge, shorten or reword; drop only the bullet symbol. A CV in
+  another language (Hebrew) is stored in English, like every other field: each
+  line becomes one faithful English line, the same facts and nothing added.
+  A role described in a paragraph gets one item per sentence. A role with no
+  text under it gets []. "summary" is separate and stays 1-2 sentences.
 - A degree, diploma, course or certification is EDUCATION, never an
   experience — even when the CV lists it among the jobs.
 - Military / national service (IDF, צה"ל, שירות לאומי) IS an experience,
@@ -591,7 +593,7 @@ are genuinely present. These are overarching knowledge domains, NOT individual s
       "start":    "YYYY or YYYY-MM or empty string",
       "end":      "YYYY or YYYY-MM or 'present' or empty string",
       "summary":  "1-2 sentence description of responsibilities/achievements",
-      "bullets":  ["every bullet or line the CV lists under this role, copied verbatim and in order"],
+      "bullets":  ["every bullet or line the CV lists under this role, copied verbatim and in order (English)"],
       "kind":     "job | military"
     }
   ],
