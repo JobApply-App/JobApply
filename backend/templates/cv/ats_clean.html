@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="{{lang}}" dir="{{dir}}">
+<head>
+<meta charset="UTF-8"/>
+<title>{{name}}</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Arimo:wght@400;700&display=swap" rel="stylesheet">
+<style>
+/* ATS Clean: the plain design. Arial metrics (Arimo), black on white, one
+   column, uppercase headings over a thin black rule. Nothing a parser could
+   misread: no colour blocks, no columns, no decoration. */
+@page { size: 210mm 297mm; margin: 0; }
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+html, body {
+  width: 210mm; height: 297mm; overflow: hidden; background: #fff;
+  font-family: "Arimo", Arial, "Helvetica Neue", Helvetica, sans-serif; font-size: 10pt; line-height: 1.36;
+  color: #000; -webkit-print-color-adjust: exact; print-color-adjust: exact;
+}
+.page { width: 210mm; height: 297mm; overflow: hidden; display: flex; flex-direction: column; padding: 32pt 40pt 24pt; }
+
+.header { flex-shrink: 0; margin-bottom: 12pt; }
+.hdr-name { font-size: 22pt; font-weight: 700; line-height: 1.1; }
+.hdr-title { margin-top: 3pt; font-size: 12pt; }
+.hdr-contact { margin-top: 5pt; font-size: 10pt; }
+.contact-line { display: inline; unicode-bidi: plaintext; }
+.contact-line:empty { display: none; }
+/* Separator drawn as a border, not a character: a character inside each
+   line's own bidi isolation lands on the wrong side in Hebrew. */
+.contact-line:not(:empty) ~ .contact-line:not(:empty) { margin-inline-start: 7pt; padding-inline-start: 7pt; border-inline-start: 0.75pt solid currentColor; }
+
+.body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.main-sec, .side-sec { flex-shrink: 0; margin-top: 11pt; }
+.body > :first-child { margin-top: 0; }
+
+.sec-title {
+  margin-bottom: 5pt; padding-bottom: 1pt; border-bottom: 0.75pt solid #000;
+  font-size: 11pt; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em;
+}
+
+.summary-text { line-height: 1.42; }
+
+.exp-entry { margin-top: 7pt; }
+.sec-title + .exp-entry { margin-top: 0; }
+.entry-hdr { display: flex; justify-content: space-between; align-items: baseline; gap: 12pt; }
+.entry-meta { flex: 1; min-width: 0; }
+.entry-role { display: block; font-size: 11pt; font-weight: 700; }
+.entry-company { display: block; }
+.entry-dates { flex-shrink: 0; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.bullets { margin-top: 2pt; padding-inline-start: 13pt; }
+.bullets li { margin-top: 1pt; }
+
+.edu-entry { margin-top: 6pt; }
+.sec-title + .edu-entry { margin-top: 0; }
+.edu-degree { display: block; font-size: 11pt; font-weight: 700; }
+.edu-institution { display: block; }
+.edu-honors, .edu-coursework { display: block; font-size: 9.5pt; color: #333; }
+
+.skill-cat + .skill-cat { margin-top: 3pt; }
+.skill-cat-label { font-weight: 700; }
+.skill-cat-label::after { content: ":"; }
+.skill-items { display: inline; }
+.lang-row { display: inline-block; margin-inline-end: 16pt; }
+.lang-name { font-weight: 700; }
+.vol-text { line-height: 1.42; }
+
+[dir="rtl"] .sec-title { text-transform: none; letter-spacing: 0; font-size: 11.5pt; }
+</style>
+</head>
+<body>
+<div class="page">
+  <header class="header">
+    <h1 class="hdr-name">{{name}}</h1>
+    <div class="hdr-title">{{title}}</div>
+    <div class="hdr-contact">
+      <span class="contact-line">{{email}}</span>
+      {{phone_line}}
+      <span class="contact-line">{{linkedin}}</span>
+      {{location_line}}
+    </div>
+  </header>
+
+  <div class="body">
+    <div class="main-sec">
+      <h2 class="sec-title">{{sec_summary}}</h2>
+      <div class="summary-text">{{summary}}</div>
+    </div>
+    <div class="main-sec">
+      <h2 class="sec-title">{{sec_experience}}</h2>
+      {{experience_blocks}}
+    </div>
+    {{military_main}}
+    <div class="main-sec">
+      <h2 class="sec-title">{{sec_education}}</h2>
+      {{education_blocks}}
+    </div>
+    {{military_after_education}}
+    {{skills_section}}
+    {{languages_section}}
+    {{military_section}}
+    {{volunteering_section}}
+  </div>
+</div>
+<script>
+{{fit_script}}
+</script>
+</body>
+</html>

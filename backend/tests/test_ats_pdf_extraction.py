@@ -124,8 +124,10 @@ def test_contact_details_survive_extraction(template_id):
     are also the most common casualty of putting them in a PDF header/footer,
     which some extractors drop.
     """
-    text = _extract(template_id)
-    for field in ("candidate@example.com", "Test Candidate"):
+    # Case-blind: Espresso sets the name in capitals (CSS text-transform),
+    # which extracts as "TEST CANDIDATE"; a parser still reads it as the name.
+    text = _extract(template_id).lower()
+    for field in ("candidate@example.com", "test candidate"):
         assert field in text, f"{template_id}: contact detail {field!r} missing"
 
 
