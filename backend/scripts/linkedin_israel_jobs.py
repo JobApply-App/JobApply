@@ -568,6 +568,7 @@ def main():
     parser.add_argument("--batch-size", type=int, default=2, help="Pages per batch before a longer pause")
     parser.add_argument("--request-delay", type=float, default=2.0, help="Seconds between individual requests")
     parser.add_argument("--batch-delay", type=float, default=6.0, help="Seconds between batches")
+    parser.add_argument("--detail-workers", type=int, default=2, help="Detail pages fetched in parallel")
     parser.add_argument("--write-csv", action="store_true",
                          help="Also save a local CSV snapshot (debugging only — off by default; "
                               "production writes go straight to Supabase, no file involved).")
@@ -642,9 +643,9 @@ def main():
                         csv.DictWriter(f_append, fieldnames=fieldnames).writerow(asdict(job_obj))
             print(f"  [{index}/{len(jobs)}] Fetched: {job_obj.title} @ {job_obj.company}")
 
-        # Use ThreadPoolExecutor to request in parallel (max 4 workers to prevent rate limit)
-        max_workers = 4
-        with ThreadPoolExecutor(max_workers=max_workers) as executor:
+        # Detail pages in parallel. 4 workers drew ~480 of a run's ~560 429s
+        # on 2026-11-29 (list pages: 75), so the default is 2.
+        with ThreadPoolExecutor(max_workers=args.detail_workers) as executor:
             futures = [executor.submit(process_job, job, idx + 1) for idx, job in enumerate(jobs)]
             for future in as_completed(futures):
                 try:
