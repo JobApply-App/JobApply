@@ -86,30 +86,74 @@ TEMPLATE_PATH = Path(__file__).resolve().parent.parent / "templates" / "cv_templ
 
 _TEMPLATES_DIR = Path(__file__).resolve().parent.parent / "templates" / "cv"
 
-_TEMPLATE_MAP: dict[str, Path] = {
-    "t1_classic":    _TEMPLATES_DIR / "t1_classic.html",
-    "t2_modern":     _TEMPLATES_DIR / "t2_modern.html",
-    "t3_executive":  _TEMPLATES_DIR / "t3_executive.html",
-    "t4_minimalist": _TEMPLATES_DIR / "t4_minimalist.html",
-    "t5_techmodern": _TEMPLATES_DIR / "t5_techmodern.html",
+# Six designs chosen by the founder on 2026-11-29 (docs/research/06 and the
+# round-4 gallery): five designed ones and one plain ATS layout.
+TEMPLATE_REGISTRY: list[dict] = [
+    {"id": "diagonal",  "name": "Diagonal",  "description": "Magenta-to-orange slanted header, bold headings"},
+    {"id": "mint",      "name": "Mint",      "description": "Rounded green header card on a mint page"},
+    {"id": "midnight",  "name": "Midnight",  "description": "Navy header band, blue ruled headings"},
+    {"id": "espresso",  "name": "Espresso",  "description": "Cream page, centred name, dark contact strip"},
+    {"id": "sage",      "name": "Sage",      "description": "Sage side column for skills, serif headings"},
+    {"id": "ats_clean", "name": "ATS Clean", "description": "Plain black and white, one column"},
+]
+DEFAULT_TEMPLATE = "midnight"
+
+_TEMPLATE_MAP: dict[str, Path] = {t["id"]: _TEMPLATES_DIR / f"{t['id']}.html" for t in TEMPLATE_REGISTRY}
+
+# The five designs these replaced. Users have them saved as their default
+# (profile answer cv_default_template) and the frontend may still send one,
+# so each maps to the closest new design instead of failing.
+LEGACY_TEMPLATE_IDS: dict[str, str] = {
+    "t1_classic":    "ats_clean",
+    "t2_modern":     "midnight",
+    "t3_executive":  "midnight",
+    "t4_minimalist": "ats_clean",
+    "t5_techmodern": "sage",
 }
 
-TEMPLATE_REGISTRY: list[dict] = [
-    {"id": "t1_classic",    "name": "Classic",             "description": "Traditional serif, black & white"},
-    {"id": "t2_modern",     "name": "Modern",               "description": "Serif name, clean sans body, teal accent"},
-    {"id": "t3_executive",  "name": "Executive",            "description": "Bold headers, Georgia serif, charcoal"},
-    {"id": "t4_minimalist", "name": "Executive Minimalist", "description": "Ultra-clean single column, no color blocks"},
-    {"id": "t5_techmodern", "name": "Modern Tech",           "description": "Two-column layout, dark sidebar, teal accent"},
-]
+
+def canonical_template_id(template_id: str | None) -> str | None:
+    """A current template id for template_id (old ids mapped), or None if unknown."""
+    if template_id in _TEMPLATE_MAP:
+        return template_id
+    return LEGACY_TEMPLATE_IDS.get(template_id or "")
 
 
 def _resolve_template(template_id: str | None) -> Path:
     """Return the Path for the requested template; falls back to the legacy default."""
-    if template_id and template_id in _TEMPLATE_MAP:
-        p = _TEMPLATE_MAP[template_id]
+    tid = canonical_template_id(template_id)
+    if tid:
+        p = _TEMPLATE_MAP[tid]
         if p.exists():
             return p
     return TEMPLATE_PATH
+
+
+# Shrink-to-fit, shared by every cv/*.html template through {{fit_script}}.
+# Scales .body down as a whole when the content is taller than the space
+# left under the header. .body does not clip (min-height:0, overflow
+# visible) so the scaled content is drawn whole; .page clips at A4.
+# Below MIN_SCALE (10pt body text would drop under 9pt) it stops shrinking
+# and the bottom is cut off; data-fit-clipped records that so build_pdf
+# can log it instead of failing silently.
+_FIT_SCRIPT = """(function () {
+  var MIN_SCALE = 0.9;
+  var root = document.documentElement;
+  var body = document.querySelector('.body');
+  if (!body) return;
+  var available = body.clientHeight, needed = body.scrollHeight, scale = 1;
+  if (available > 0 && needed > available) {
+    scale = Math.max(MIN_SCALE, available / needed);
+    body.style.transformOrigin = root.dir === 'rtl' ? 'top right' : 'top left';
+    body.style.transform = 'scale(' + scale + ')';
+    body.style.width = (100 / scale) + '%';
+    // Grow the box to the content so a panel background (Mint) covers it all.
+    body.style.flex = 'none';
+    body.style.height = needed + 'px';
+  }
+  root.setAttribute('data-fit-scale', scale.toFixed(3));
+  root.setAttribute('data-fit-clipped', needed * scale > available + 1 ? '1' : '0');
+})();"""
 
 # ── Contact data — sourced exclusively from the caller's own profile, never
 # from the LLM ── get_profile(user_id) (user_profile.py) is the single source
@@ -536,6 +580,7 @@ def _flatten(cv_data: dict, user_id: str, contact: dict | None = None,
         flat["military_main"], flat["military_after_education"] = "", block
     flat["military_section"] = ""
     flat["volunteering_section"] = _build_volunteering(clean.get("volunteering", ""), L)
+    flat["fit_script"] = _FIT_SCRIPT
 
     return flat
 
@@ -636,6 +681,13 @@ async def build_pdf(cv_data: dict, output_path: str | Path | None = None,
             raise
         page    = await browser.new_page()
         await page.set_content(html_str, wait_until="networkidle")
+        fit = await page.evaluate(
+            "() => [document.documentElement.getAttribute('data-fit-scale'),"
+            " document.documentElement.getAttribute('data-fit-clipped')]"
+        )
+        if fit[1] == "1":
+            logger.warning("[pdf_builder] CV content cut off at the page bottom: template=%s scale=%s",
+                           template_id, fit[0])
         pdf_bytes = await page.pdf(
             format="A4",
             print_background=True,

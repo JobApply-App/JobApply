@@ -486,10 +486,10 @@ export function ApplierPreview({ job, feedJob, onClose, onApplied }: ApplierPrev
   const [answers,          setAnswers]          = useState<Record<string, string>>({})
   // B2C feature state
   const [matchScore,       setMatchScore]       = useState<MatchScoreResult | null>(null)
-  const [selectedTemplate, setSelectedTemplate] = useState('t2_modern')
+  const [selectedTemplate, setSelectedTemplate] = useState('midnight')
   // Every new CV opens in the user's default design (the server renders it
   // there too); the user changes the default from the picker.
-  const [defaultTemplateId, setDefaultTemplateId] = useState('t2_modern')
+  const [defaultTemplateId, setDefaultTemplateId] = useState('midnight')
   const handleSetDefaultTemplate = useCallback((id: string) => {
     const previous = defaultTemplateId
     setDefaultTemplateId(id)
