@@ -19,7 +19,9 @@ from backend.agents.resume import ResumeAgent
 from backend.agents.tailor import TailorAgent, _inject_static_sections
 from backend.agents.gatekeeper import RevisionGatekeeper
 from backend.agents.copilot import CopilotAgent
-from backend.services.pdf_builder import build_pdf, PdfEngineUnavailable, TEMPLATE_REGISTRY
+from backend.services.pdf_builder import (
+    build_pdf, PdfEngineUnavailable, TEMPLATE_REGISTRY, DEFAULT_TEMPLATE, canonical_template_id,
+)
 
 TEMPLATE_IDS = frozenset(t["id"] for t in TEMPLATE_REGISTRY)
 from backend.models.cv import normalize_cv
@@ -254,7 +256,7 @@ class TailorRequest(BaseModel):
 
 def _default_template(user_id: str) -> str:
     """
-    The design every new CV opens in: the user's chosen default, else Modern.
+    The design every new CV opens in: the user's chosen default, else Midnight.
     It used to be Modern always, with no way to choose — so a user who
     preferred another design re-picked it on every CV.
     """
@@ -263,13 +265,15 @@ def _default_template(user_id: str) -> str:
     except Exception as exc:
         logger.warning("[resumes] default template unreadable for user=%s: %s", user_id, exc)
         chosen = None
-    return chosen if chosen in TEMPLATE_IDS else "t2_modern"
+    # A default saved before the 2026-11-29 redesign names an old design;
+    # canonical_template_id maps it to its closest new one.
+    return canonical_template_id(chosen) or DEFAULT_TEMPLATE
 
 
 def _cv_template(user_id: str, req) -> str:
     """The design a request asked for (the one on screen), else the user's default."""
     asked = getattr(req, "template_id", None)
-    return asked if asked in TEMPLATE_IDS else _default_template(user_id)
+    return canonical_template_id(asked) or _default_template(user_id)
 
 
 def _resolve_cv_gender(user_id: str, requested: Optional[str]) -> Optional[str]:
@@ -295,7 +299,7 @@ class TailorResponse(BaseModel):
     pdf_b64:               Optional[str]  = None
     missing_data_requests: list           = []
     match_score:           Optional[dict] = None   # MatchScoreResult.as_dict()
-    preferred_template:    str            = "t2_modern"
+    preferred_template:    str            = DEFAULT_TEMPLATE
     # Language the returned CV is written in — the client shows it on the
     # language picker and offers the other language as a new version.
     cv_locale:             str            = "en"
@@ -1459,7 +1463,7 @@ async def set_default_template(req: DefaultTemplateRequest, user: CurrentUser = 
 
 class RenderPdfRequest(BaseModel):
     cv_data:     dict
-    template_id: str = "t2_modern"
+    template_id: str = DEFAULT_TEMPLATE
 
 
 @router.get("/render-queue")

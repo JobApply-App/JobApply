@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="{{lang}}" dir="{{dir}}">
+<head>
+<meta charset="UTF-8"/>
+<title>{{name}}</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+/* Midnight: navy header band, name on the start side and contact stacked on
+   the end side, headings in blue with a rule running to the margin.
+   ATS: real text only; heading tracking stays at 0.08em (the limit is about
+   0.145em, past which extractors read "E X P E R I E N C E"). */
+@page { size: 210mm 297mm; margin: 0; }
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+html, body {
+  width: 210mm; height: 297mm; overflow: hidden; background: #fff;
+  font-family: "Inter", Arial, sans-serif; font-size: 10pt; line-height: 1.36;
+  color: #1B1F23; -webkit-font-smoothing: antialiased;
+  -webkit-print-color-adjust: exact; print-color-adjust: exact;
+}
+.page { width: 210mm; height: 297mm; overflow: hidden; display: flex; flex-direction: column; }
+
+.header {
+  flex-shrink: 0; background: #172A46; color: #fff;
+  padding: 22pt 40pt 16pt;
+  display: grid; grid-template-columns: 1fr auto; column-gap: 20pt; align-items: end;
+}
+.hdr-name { grid-column: 1; font-size: 32pt; font-weight: 800; line-height: 1.05; letter-spacing: -0.01em; }
+.hdr-title {
+  grid-column: 1; margin-top: 5pt; color: #AFC6F2;
+  font-size: 10.5pt; font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em;
+}
+.hdr-contact { grid-column: 2; grid-row: 1 / span 2; text-align: end; color: #DCE6F7; font-size: 9.5pt; line-height: 1.6; }
+.contact-line { display: block; unicode-bidi: plaintext; }
+
+.body { flex: 1; min-height: 0; padding: 14pt 40pt 24pt; display: flex; flex-direction: column; }
+.main-sec, .side-sec { flex-shrink: 0; margin-top: 10pt; }
+.body > :first-child { margin-top: 0; }
+
+.sec-title {
+  display: flex; align-items: center; gap: 8pt; margin-bottom: 5pt;
+  color: #3346B0; font-size: 10.5pt; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em;
+}
+.sec-title::after { content: ""; flex: 1; height: 0.75pt; background: #C9D3EC; }
+
+.summary-text { line-height: 1.45; }
+
+.exp-entry { margin-top: 7pt; }
+.sec-title + .exp-entry { margin-top: 0; }
+.entry-hdr { display: flex; justify-content: space-between; align-items: baseline; gap: 12pt; }
+.entry-meta { flex: 1; min-width: 0; }
+.entry-role { display: block; font-size: 11pt; font-weight: 700; color: #172A46; }
+.entry-company { display: block; color: #3346B0; font-weight: 500; }
+.entry-dates { flex-shrink: 0; white-space: nowrap; font-variant-numeric: tabular-nums; color: #3D4552; font-weight: 500; font-size: 9.5pt; }
+.bullets { margin-top: 2pt; padding-inline-start: 13pt; }
+.bullets li { margin-top: 1pt; }
+.bullets li::marker { color: #3346B0; }
+
+.edu-entry { margin-top: 6pt; }
+.sec-title + .edu-entry { margin-top: 0; }
+.edu-degree { display: block; font-size: 11pt; font-weight: 700; color: #172A46; }
+.edu-institution { display: block; color: #3346B0; font-weight: 500; }
+.edu-honors, .edu-coursework { display: block; font-size: 9.5pt; color: #4A5058; }
+
+.skill-cat + .skill-cat { margin-top: 4pt; }
+.skill-cat-label { display: block; font-size: 9pt; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: #172A46; }
+.skill-items { display: block; }
+.lang-row { display: inline-block; margin-inline-end: 16pt; }
+.lang-name { font-weight: 700; }
+.lang-level { color: #4A5058; }
+.vol-text { line-height: 1.45; }
+
+/* Hebrew has no capitals to space out, and spaced letters extract one by one. */
+[dir="rtl"] .hdr-title, [dir="rtl"] .sec-title, [dir="rtl"] .skill-cat-label { text-transform: none; letter-spacing: 0; }
+[dir="rtl"] .sec-title { font-size: 12pt; }
+[dir="rtl"] .skill-cat-label { font-size: 10pt; }
+</style>
+</head>
+<body>
+<div class="page">
+  <header class="header">
+    <h1 class="hdr-name">{{name}}</h1>
+    <div class="hdr-title">{{title}}</div>
+    <div class="hdr-contact">
+      <span class="contact-line">{{email}}</span>
+      {{phone_line}}
+      <span class="contact-line">{{linkedin}}</span>
+      {{location_line}}
+    </div>
+  </header>
+
+  <div class="body">
+    <div class="main-sec">
+      <h2 class="sec-title">{{sec_summary}}</h2>
+      <div class="summary-text">{{summary}}</div>
+    </div>
+    <div class="main-sec">
+      <h2 class="sec-title">{{sec_experience}}</h2>
+      {{experience_blocks}}
+    </div>
+    {{military_main}}
+    <div class="main-sec">
+      <h2 class="sec-title">{{sec_education}}</h2>
+      {{education_blocks}}
+    </div>
+    {{military_after_education}}
+    {{skills_section}}
+    {{languages_section}}
+    {{military_section}}
+    {{volunteering_section}}
+  </div>
+</div>
+<script>
+{{fit_script}}
+</script>
+</body>
+</html>

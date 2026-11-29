@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="{{lang}}" dir="{{dir}}">
+<head>
+<meta charset="UTF-8"/>
+<title>{{name}}</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bona+Nova:wght@400;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* Sage: a sage-green band across the top that runs down the start side as a
+   column for skills and languages, with serif (Bona Nova) name and headings.
+   ATS: the main column (summary, experience, education) comes first in the
+   document and the side column after it, so a parser that reads in source
+   order gets the experience first. The header spans the full width so a
+   parser that reads by position never mixes the name and contact lines
+   into the summary, which the first mockup (name inside the column) did. */
+@page { size: 210mm 297mm; margin: 0; }
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+html, body {
+  width: 210mm; height: 297mm; overflow: hidden; background: #fff;
+  font-family: "Inter", Arial, sans-serif; font-size: 10pt; line-height: 1.38;
+  color: #1E2A22; -webkit-font-smoothing: antialiased;
+  -webkit-print-color-adjust: exact; print-color-adjust: exact;
+}
+.page {
+  width: 210mm; height: 297mm; overflow: hidden; display: flex; flex-direction: column;
+  /* The side column's colour is painted on the page, so it reaches the
+     bottom even when the content is short or scaled down to fit. */
+  background: linear-gradient(to right, #DCE4D8 182pt, #fff 182pt);
+}
+[dir="rtl"] .page { background: linear-gradient(to left, #DCE4D8 182pt, #fff 182pt); }
+
+.header {
+  flex-shrink: 0; background: #DCE4D8; padding: 28pt 28pt 16pt 18pt;
+  display: grid; grid-template-columns: 1fr auto; column-gap: 20pt; align-items: end;
+  border-bottom: 1pt solid #B9C8B4;
+}
+[dir="rtl"] .header { padding: 28pt 18pt 16pt 28pt; }
+.hdr-name { grid-column: 1; font-family: "Bona Nova", Georgia, serif; font-size: 31pt; font-weight: 700; line-height: 1.05; color: #25352A; }
+.hdr-title { grid-column: 1; margin-top: 5pt; font-size: 10.5pt; font-weight: 700; color: #4E6B54; }
+.hdr-contact { grid-column: 2; grid-row: 1 / span 2; text-align: end; font-size: 9pt; line-height: 1.6; color: #2C3A2F; }
+.contact-line { display: block; unicode-bidi: plaintext; }
+
+.body {
+  flex: 1; min-height: 0;
+  display: grid; grid-template-columns: 182pt 1fr; grid-template-areas: "aside main"; align-items: start;
+}
+.main { grid-area: main; padding: 14pt 28pt 22pt; }
+.aside { grid-area: aside; padding: 14pt 18pt 22pt; font-size: 9.6pt; }
+.main-sec, .side-sec { margin-top: 10pt; }
+.main > :first-child, .aside > :first-child { margin-top: 0; }
+
+.sec-title { margin-bottom: 5pt; font-family: "Bona Nova", Georgia, serif; font-size: 14pt; font-weight: 700; color: #25352A; }
+.main .sec-title { border-bottom: 1pt solid #B9C8B4; padding-bottom: 2pt; }
+.aside .sec-title { font-size: 12.5pt; }
+
+.summary-text { line-height: 1.45; }
+
+.exp-entry { margin-top: 7pt; }
+.sec-title + .exp-entry { margin-top: 0; }
+.entry-hdr { display: flex; justify-content: space-between; align-items: baseline; gap: 10pt; }
+.entry-meta { flex: 1; min-width: 0; }
+.entry-role { display: block; font-size: 10.8pt; font-weight: 700; color: #25352A; }
+.entry-company { display: block; font-weight: 500; color: #4E6B54; }
+.entry-dates { flex-shrink: 0; white-space: nowrap; font-variant-numeric: tabular-nums; color: #4E6B54; font-weight: 700; font-size: 9.3pt; }
+.bullets { margin-top: 2pt; padding-inline-start: 12pt; }
+.bullets li { margin-top: 1pt; }
+.bullets li::marker { color: #6E8C73; }
+
+.edu-entry { margin-top: 6pt; }
+.sec-title + .edu-entry { margin-top: 0; }
+.edu-degree { display: block; font-size: 10.8pt; font-weight: 700; color: #25352A; }
+.edu-institution { display: block; font-weight: 500; color: #4E6B54; }
+.edu-honors, .edu-coursework { display: block; font-size: 9.3pt; color: #4A5650; }
+
+.skill-cat + .skill-cat { margin-top: 5pt; }
+.skill-cat-label { display: block; font-weight: 700; color: #25352A; }
+.skill-items { display: block; line-height: 1.45; }
+.lang-row + .lang-row { margin-top: 2pt; }
+.lang-name { display: block; font-weight: 700; color: #25352A; }
+.lang-level { display: block; color: #4A5650; }
+.vol-text { line-height: 1.45; }
+</style>
+</head>
+<body>
+<div class="page">
+  <header class="header">
+    <h1 class="hdr-name">{{name}}</h1>
+    <div class="hdr-title">{{title}}</div>
+    <div class="hdr-contact">
+      <span class="contact-line">{{email}}</span>
+      {{phone_line}}
+      <span class="contact-line">{{linkedin}}</span>
+      {{location_line}}
+    </div>
+  </header>
+
+  <div class="body">
+    <main class="main">
+      <div class="main-sec">
+        <h2 class="sec-title">{{sec_summary}}</h2>
+        <div class="summary-text">{{summary}}</div>
+      </div>
+      <div class="main-sec">
+        <h2 class="sec-title">{{sec_experience}}</h2>
+        {{experience_blocks}}
+      </div>
+      {{military_main}}
+      <div class="main-sec">
+        <h2 class="sec-title">{{sec_education}}</h2>
+        {{education_blocks}}
+      </div>
+      {{military_after_education}}
+    </main>
+    <aside class="aside">
+      {{skills_section}}
+      {{languages_section}}
+      {{military_section}}
+      {{volunteering_section}}
+    </aside>
+  </div>
+</div>
+<script>
+{{fit_script}}
+</script>
+</body>
+</html>
