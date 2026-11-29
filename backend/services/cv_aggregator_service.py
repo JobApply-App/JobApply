@@ -18,7 +18,8 @@ structured ``cv_claims`` object:
           "role":      "Senior PM",
           "start":     "2021",
           "end":       "2024",
-          "summary":   "Led a cross-functional team..."
+          "summary":   "Led a cross-functional team...",
+          "bullets":   ["Led a team of 6 ...", "Cut churn from 9% to 6% ..."]
         },
         ...
       ],
@@ -54,7 +55,7 @@ load_dotenv(Path(__file__).resolve().parents[2] / ".env", override=True)
 logger = logging.getLogger(__name__)
 
 _MODEL      = "claude-haiku-4-5"
-_MAX_TOKENS = 4000   # raised from 2000 — deep multi-role CVs need headroom for full skill arrays
+_MAX_TOKENS = 8000   # 4000 before the verbatim role bullets; a 10-12k-char CV's bullets alone are ~3k tokens
 
 # ── Text extraction ───────────────────────────────────────────────────────────
 
@@ -504,6 +505,11 @@ ABSOLUTE RULES:
   emit every distinct domain the candidate has operated in (Ops, Finance,
   Legal, Product, Insurance, SaaS, etc. are all valid separate domains).
 - Extract ALL experiences, including cross-functional roles and secondments.
+- "bullets" keeps the role's own text exactly as the CV writes it: one item per
+  bullet or line, in the CV's order and language, with every number, tool and
+  name. Copy, never summarise, merge, shorten or reword; drop only the bullet
+  symbol. A role described in a paragraph gets one item per sentence. A role
+  with no text under it gets []. "summary" is separate and stays 1-2 sentences.
 - A degree, diploma, course or certification is EDUCATION, never an
   experience — even when the CV lists it among the jobs.
 - Military / national service (IDF, צה"ל, שירות לאומי) IS an experience,
@@ -585,6 +591,7 @@ are genuinely present. These are overarching knowledge domains, NOT individual s
       "start":    "YYYY or YYYY-MM or empty string",
       "end":      "YYYY or YYYY-MM or 'present' or empty string",
       "summary":  "1-2 sentence description of responsibilities/achievements",
+      "bullets":  ["every bullet or line the CV lists under this role, copied verbatim and in order"],
       "kind":     "job | military"
     }
   ],
@@ -660,6 +667,9 @@ async def aggregate_cv_claims(texts: list[str], user_id: str) -> dict:
         claims["experiences"], claims["education"] = separate_degrees(
             claims.get("experiences") or [], claims.get("education") or [],
         )
+        for exp in claims["experiences"]:
+            if isinstance(exp, dict):
+                exp["bullets"] = _clean_bullets(exp.get("bullets"))
         # Contact block is normalized deterministically rather than trusted
         # as-emitted — the prompt asks for a canonical shape, this guarantees
         # it (and guarantees the key exists at all for older/partial output).
@@ -671,6 +681,28 @@ async def aggregate_cv_claims(texts: list[str], user_id: str) -> dict:
     except Exception as exc:
         logger.error("[cv_aggregator] LLM aggregation failed for user=%s: %s", user_id, exc)
         raise CvAggregationError(str(exc)) from exc
+
+
+_BULLET_MARK_RE = re.compile(r"^\s*(?:[-*•●▪◦·–—]|\d{1,2}[.)])\s+")
+
+
+def _clean_bullets(raw) -> list[str]:
+    """The role's verbatim lines as a list of non-empty strings.
+
+    Only the leading bullet symbol is removed. Anything that is not a list
+    (an older or partial model output) becomes [], and the role falls back to
+    its summary downstream (user_profile._merged_experience).
+    """
+    if isinstance(raw, str):
+        raw = raw.splitlines()
+    if not isinstance(raw, list):
+        return []
+    out = []
+    for item in raw:
+        line = _BULLET_MARK_RE.sub("", str(item or "")).strip()
+        if line:
+            out.append(line)
+    return out
 
 
 class CvAggregationError(Exception):
