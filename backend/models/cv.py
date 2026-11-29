@@ -62,7 +62,7 @@ LIMITS: dict[str, int] = {
     "exp_role":       45,
     "exp_company":    35,
     "exp_dates":      22,
-    "exp_bullet":    240,
+    "exp_bullet":    150,
     "edu_degree":     60,
     "edu_inst":       60,   # raised from 35 — "IDF School of Computer Professions" is 34, "Reichman University (IDC Herzliya)" 34, longer names were cut mid-word
     "edu_dates":      20,
