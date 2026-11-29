@@ -45,6 +45,15 @@ logger = logging.getLogger(__name__)
 
 _MODEL      = "claude-sonnet-4-6"
 _MAX_TOKENS = 6000
+# A whole CV in one non-streaming call. Sonnet writes about 48 tokens a
+# second (production, 2026-11-26: 2,336 tokens in 49 s), so the client's
+# default 60 s cut off any CV past about 2,900 tokens, and its two retries
+# made the user wait three minutes for an error (2026-11-29, while Gemini
+# was refusing with 402 and every call fell back to Anthropic). 150 s covers
+# _MAX_TOKENS at that rate; one retry, because a retried timeout mostly
+# times out again.
+_LLM_TIMEOUT_S = 150.0
+_LLM_MAX_RETRIES = 1
 
 # ── Hard limits (mirrored in the prompt) ─────────────────────────────────────
 _LIM = {
@@ -1891,6 +1900,8 @@ class TailorAgent:
             max_tokens=_MAX_TOKENS,
             temperature=0.0,
             purpose="tailor_cv",
+            timeout=_LLM_TIMEOUT_S,
+            max_retries=_LLM_MAX_RETRIES,
         )
         logger.info(
             "TailorAgent LLM call finished in %.1fs for '%s'",
@@ -2054,6 +2065,8 @@ class TailorAgent:
             max_tokens  = _MAX_TOKENS,
             temperature = 0.15,
             purpose     = "tailor_refine",
+            timeout     = _LLM_TIMEOUT_S,
+            max_retries = _LLM_MAX_RETRIES,
         )
 
         raw = result.text.strip()
