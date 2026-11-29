@@ -56,7 +56,10 @@ jobs:
     # _guard_linkedin_request()) refuses to contact LinkedIn unless BOTH are
     # set — this is deliberately not overridable by accident, so both are
     # supplied explicitly below rather than defaulted.
-    timeout-minutes: 60      # up to 100 list pages + 200 detail calls, with polite delays and 429 backoff
+    # Up to 100 list pages + 200 detail calls, then the company searches.
+    # Slowed down on 2026-11-29 (4s between requests, 10s between batches,
+    # 2 detail workers) after a 43-min run drew 407 429s and dropped 18 pages.
+    timeout-minutes: 90
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
@@ -104,7 +107,9 @@ jobs:
             --allow-linkedin-request \
             --hours 168 \
             --target-new 200 \
-            --max-pages 100
+            --max-pages 100 \
+            --request-delay 4 \
+            --batch-delay 10
         # No `continue-on-error` / `|| true` in this step — a
         # non-zero exit from the scraper (network failure, LinkedIn
         # blocking, a Postgres upsert failure, or the safety gate itself
@@ -143,9 +148,10 @@ jobs:
               --allow-linkedin-request \
               --keywords "$company" \
               --hours 24 \
-              --max-pages 1 || { echo "::warning::LinkedIn search failed for $company"; failed=1; }
+              --max-pages 1 \
+              --request-delay 4 || { echo "::warning::LinkedIn search failed for $company"; failed=1; }
             echo "::endgroup::"
-            sleep 5
+            sleep 10
           done <<'COMPANIES'
           Israel Aerospace Industries
           Rafael Advanced Defense Systems
