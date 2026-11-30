@@ -63,3 +63,46 @@ def test_a_long_summary_for_a_pivot_is_not_cut():
     out = tailor._enforce_limits({"summary": summary, "experience": []})
     assert out["summary"] == summary
     assert LIMITS["summary"] == tailor._LIM["summary"] == 500
+
+
+def _role(name, n):
+    return {"role": name, "company": name, "dates": "2020 - 2024",
+            "bullets": [f"{name} bullet {i}" for i in range(n)]}
+
+
+def test_the_most_relevant_role_can_carry_six_bullets():
+    out = tailor._enforce_limits({"summary": "S.", "experience": [_role("A", 1), _role("B", 7)]})
+    assert len(out["experience"][1]["bullets"]) == 6
+
+
+def test_an_only_job_can_carry_eight_bullets():
+    out = tailor._enforce_limits({"summary": "S.", "experience": [_role("A", 9)]})
+    assert len(out["experience"][0]["bullets"]) == 8
+
+
+def test_the_cv_never_carries_more_than_ten_bullets_and_the_top_role_keeps_its_own():
+    out = tailor._enforce_limits({"summary": "S.", "experience": [
+        _role("A", 3), _role("B", 6), _role("C", 3)]})
+    counts = [len(e["bullets"]) for e in out["experience"]]
+    assert sum(counts) == 10
+    assert counts[1] == 6
+    assert min(counts) >= 1
+
+
+def test_the_prompt_cuts_but_keeps_breadth():
+    assert "CUT PASS" in PROMPT
+    assert "BREADTH: up to 2 bullets" in PROMPT
+    assert "never more than 10 bullets in the CV" in PROMPT
+
+
+def test_a_missing_mandatory_requirement_gets_its_closest_true_evidence():
+    assert "MANDATORY" in PROMPT and "closest TRUE evidence forward" in PROMPT
+
+
+def test_no_years_of_experience_phrase():
+    assert 'Never state "N years of experience"' in PROMPT
+
+
+def test_bullets_fit_one_printed_line():
+    assert "70-100 characters" in PROMPT
+    assert LIMITS["exp_bullet"] == tailor._LIM["exp_bullet"] == 110

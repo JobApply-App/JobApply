@@ -62,7 +62,7 @@ _LIM = {
     "exp_role":      45,
     "exp_company":   35,
     "exp_dates":     22,
-    "exp_bullet":   150,   # about one printed line; real hired CVs average ~90 (research 06 §33)
+    "exp_bullet":   110,   # one printed line holds ~100 chars in 5 of 6 templates (Sage ~70); real hired CVs average ~90 (research 06 §33)
     "edu_degree":    60,
     "edu_inst":      60,   # mirrors backend/models/cv.py LIMITS
     "edu_dates":     20,
@@ -215,6 +215,15 @@ STEP 3 — JD GAP ANALYSIS
              YES → proceed, do not ask.
           3. Is it a GENUINE DISQUALIFIER (e.g., 10 yrs required, the candidate has 2)?
              YES → note silently, NEVER ask.
+          3b. Is it a MANDATORY requirement the profile shows the candidate does
+             not meet (e.g. "at least 2 years managing employees — required"
+             and the profile says they never managed employees)?
+             → Never invent it and never word anything to imply it. Instead
+               put the closest TRUE evidence forward: training, mentoring or
+               onboarding people, leading a shift, a team in the army, owning
+               a process others followed. It goes in the summary and in the
+               first bullet of the role where it happened (military service
+               included), stated as what it was, not as the requirement.
           4. Could the candidate plausibly have this experience given their background,
              AND would his answer change a bullet, skill, or role inclusion?
              YES → TRIGGER missing_data.
@@ -347,8 +356,11 @@ search, but a person decides: a keyword is a constraint, never the goal.
 
   Bullet allocation — driven purely by relevance score, whatever the
   role's date (recency only breaks ties):
-    • Highest-scoring role:   3-4 bullets (up to 5 if it is the only
-                              relevant role)
+    • Highest-scoring role:   3-4 bullets; 5-6 when it is clearly the most
+                              relevant one and has that many true,
+                              theme-proving facts; up to 8 when it is the
+                              candidate's ONLY job and there is that much
+                              relevant to tell
     • 2nd-highest:            2-3 bullets, each proving a different theme
     • Lower-ranked roles:     1-2 bullets each — include ONLY if they
                               carry signal for THIS JD. A low-relevance
@@ -356,7 +368,7 @@ search, but a person decides: a keyword is a constraint, never the goal.
                               proof, not its core duty.
   Display order stays reverse-chronological; an older, more relevant role
   keeps its place in time and still gets the most bullets.
-  About 8-10 bullets in the whole CV. The page fits by choosing which
+  About 8-10 bullets in the whole CV, never more than 10. The page fits by choosing which
   lines to keep, never by making lines longer.
 
   DROP RULE — a role may be omitted entirely when:
@@ -594,8 +606,9 @@ SUMMARY LENGTH — depends on the case, not a fixed size:
     past roles to the target role and offers a transferable result.
   STRANGER TEST: if the summary could be pasted onto another candidate's CV
   unchanged, rewrite it with this candidate's facts.
-  Never state "N years of experience" for a senior candidate: the dates
-  already show it, and the phrase invites age bias.
+  Never state "N years of experience" (or "N+ years in ...") anywhere in
+  the CV, even when the profile's own summary says it: the dates already show
+  it, and for a senior candidate the phrase invites age bias.
 
 AUTHENTIC STORYTELLING:
 Write like a sharp professional explaining their actual experience to a colleague
@@ -603,8 +616,8 @@ who is also an industry expert. Grounded, direct, specific. Tell the story:
 what was the problem, what did the candidate do, what measurably changed.
 When drawing on SUPPLEMENTAL_ANSWERS, always embed the number the user gave —
 never paraphrase it into a vague adjective.
-One idea per bullet, in one printed line where possible: about 80-130
-characters, never more than 150. A longer line is not more impressive; it is
+One idea per bullet, in one printed line: about 70-100 characters, never
+more than 110 (a printed line in our templates holds about 100; 2026-11-30). A longer line is not more impressive; it is
 harder to scan and pushes the page past one. When a line runs long, split the
 idea or cut the clause that adds the least.
 
@@ -625,10 +638,27 @@ contribute a unique, verifiable facet of the candidate's experience.
 STEP 5 — FINAL CHECK  (mandatory before outputting JSON)
 ════════════════════════════════════════════════════════════════
 
-After drafting the complete cv_data object, check silently that every
-claim, tool and number is supported by the profile or SUPPLEMENTAL_ANSWERS
-under the HONESTY LINE below. There is no keyword count. Then output the
-final JSON.
+After drafting the complete cv_data object, do two passes silently.
+
+CUT PASS — every bullet must earn its line:
+  • Name the theme (STEP 0b) or JD requirement each bullet proves.
+  • BREADTH: up to 2 bullets in the whole CV may prove none of them if each
+    shows a DIFFERENT, true capability this employer would value (for
+    example a support lead who also built the team's reporting), so the
+    reader sees the candidate is more than the themes (founder, 2026-11-30).
+    Any other bullet that proves nothing is deleted, unless it is its
+    role's only bullet. Breadth bullets come after the theme bullets of
+    their role and never push the CV over 10.
+  • A bullet that would fit the job ad for that role ("Report results
+    monthly to the VP", "Attend weekly team meetings") is a duty, not an
+    achievement: rewrite it with its stated result, or delete it.
+  • Two bullets proving the same thing: keep the stronger, delete the other.
+  • Count: never more than 10 bullets in the CV. Delete from the least
+    relevant roles first, never the top role's first bullets.
+
+HONESTY PASS — check that every claim, tool and number is supported by the
+profile or SUPPLEMENTAL_ANSWERS under the HONESTY LINE below. There is no
+keyword count. Then output the final JSON.
 
 The keyword table, tally, and audit transcript are NEVER included in the
 output. Output ONLY the JSON object — no prose, no markdown fences.
@@ -765,13 +795,13 @@ Ends with a full stop. No banned verbs, no hollow adverbs.>",
         "company": "<string <=35 chars>",
         "dates":   "<YYYY - YYYY or YYYY - Present, copied exactly from profile, <=22 chars>",
         "bullets": [
-          "<XYZ bullet, 60-150 chars, one printed line where possible. Opens with a strong action verb. \
+          "<XYZ bullet, 70-100 chars (never over 110), one printed line. Opens with a strong action verb. \
 Follows the XYZ structure: achievement + measurable proof + method. \
 NEVER ends with a preposition, article, or incomplete phrase. \
 Most relevant role (whatever its date): 3-4 bullets. \
 Supporting roles: 1-3 focused bullets. Never pad with weak bullets to hit a count.>",
-          "<XYZ bullet 60-150 chars>",
-          "<XYZ bullet 60-150 chars>"
+          "<XYZ bullet 70-100 chars>",
+          "<XYZ bullet 70-100 chars>"
         ]
       }}
     ],
@@ -1001,6 +1031,45 @@ def validate_cv_schema(data: dict, *, context: str = "tailor") -> dict:
     return normalize_cv(data, context=context)
 
 
+# 6, not 4: the most relevant role, or a candidate's only job, can earn 5-6
+# bullets (founder, 2026-11-30; Simplify recommends 5-6 for the role closest to
+# the target). Padding is held by the whole-CV total, not by this cap.
+_MAX_BULLETS_PER_ROLE = 6
+# A candidate with a single job has the whole page for it: up to 8 when there
+# is that much true, relevant material (founder, 2026-11-30).
+_MAX_BULLETS_ONLY_ROLE = 8
+_MAX_BULLETS_TOTAL = 10
+
+
+def _trim_bullet_budget(experience: list[dict]) -> list[dict]:
+    """Hold the whole CV to _MAX_BULLETS_TOTAL bullets.
+
+    The prompt asks for 8-10, but a model given room pads (a 2026-11-29
+    comparison gave one CV 12, one of them a plain duty), and the page then
+    cuts off its last section. The role with the most bullets is taken to be
+    the one the writer judged most relevant and is trimmed last. Each trim
+    drops the last bullet (the least relevant, by the prompt's ordering) of
+    the other role holding the most bullets, the older one on a tie, never
+    taking a role below one bullet.
+    """
+    def total() -> int:
+        return sum(len(e["bullets"]) for e in experience)
+
+    if not experience or total() <= _MAX_BULLETS_TOTAL:
+        return experience
+    top = max(range(len(experience)), key=lambda i: (len(experience[i]["bullets"]), -i))
+    while total() > _MAX_BULLETS_TOTAL:
+        others = [i for i in range(len(experience)) if i != top and len(experience[i]["bullets"]) > 1]
+        if others:
+            i = max(others, key=lambda i: (len(experience[i]["bullets"]), i))
+        elif len(experience[top]["bullets"]) > 1:
+            i = top
+        else:
+            break
+        experience[i]["bullets"].pop()
+    return experience
+
+
 def _enforce_limits(data: dict) -> dict:
     header = data.get("header")
     header = dict(header) if isinstance(header, dict) else {}
@@ -1010,14 +1079,15 @@ def _enforce_limits(data: dict) -> dict:
     data["volunteering"] = _clip_sentence(data.get("volunteering"), _LIM["volunteering"])
 
     clamped_exp = []
-    for e in (data.get("experience") or [])[:5]:
-        # At most 5 bullets for any one role. The prompt allocates by
-        # relevance, so the role that gets the most may be an older one; the
-        # cap used to be 4 for the first (most recent) entry and 3 for every
-        # other, which cut a relevant older role down and favoured recency
-        # (docs/research/11-cv-writer-gap-analysis.md). The page fits by the
-        # prompt's 8-10 bullet budget, not by this cap.
-        max_bullets = 5
+    roles = (data.get("experience") or [])[:5]
+    for e in roles:
+        # The same cap for every role. The prompt allocates by relevance, so
+        # the role with the most bullets may be an older one; the cap used to
+        # be 4 for the first (most recent) entry and 3 for every other, which
+        # cut a relevant older role down and favoured recency
+        # (docs/research/11-cv-writer-gap-analysis.md). The whole-CV budget is
+        # applied after the loop (_trim_bullet_budget).
+        max_bullets = _MAX_BULLETS_ONLY_ROLE if len(roles) == 1 else _MAX_BULLETS_PER_ROLE
         clamped_exp.append({
             "role":    _clip_word(e.get("role"),    _LIM["exp_role"]),
             "company": _clip_word(e.get("company"), _LIM["exp_company"]),
@@ -1031,7 +1101,7 @@ def _enforce_limits(data: dict) -> dict:
                 for b in (e.get("bullets") or [])[:max_bullets]
             ],
         })
-    data["experience"] = clamped_exp
+    data["experience"] = _trim_bullet_budget(clamped_exp)
 
     clamped_edu = []
     for e in (data.get("education") or [])[:3]:

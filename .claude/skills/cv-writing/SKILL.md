@@ -16,7 +16,7 @@ Full rules with sources and evidence grades: `docs/research/10-cv-content-craft.
 - **No invention.** Every fact, number, tool and title comes from the user's profile or source CV. Never estimate a figure. If a strong bullet needs a number that isn't there, flag it as a question for the user ("How many accounts? From what baseline?").
 - **Real titles, real dates.** A headline may name the target role; experience entries keep the real title.
 - **Never penalise** a career pivot or overqualification (CLAUDE.md principle 3). Reframe by choosing true facts; never hide seniority by changing a title.
-- **One page.** About 8–10 one-line bullets in total. An English bullet is ≤ ~105 characters, which is one printed line. For Hebrew, measure rendered lines; don't assume the English figure.
+- **One page.** About 8–10 one-line bullets in total. An English bullet is about 70–100 characters, never over 110: one printed line holds about 100 (Sage about 70). For Hebrew, measure rendered lines; don't assume the English figure.
 
 ## Procedure
 
@@ -38,7 +38,7 @@ Recency only breaks ties.
 
 | Tier | Bullets |
 |---|---|
-| Top role (highest score, whatever its date) | 3–4 (up to 5 if it is the only relevant role) |
+| Top role (highest score, whatever its date) | 3–4; 5–6 when it is clearly the most relevant; up to 8 when it is the only job |
 | Other relevant roles | 2–3, each proving a *different* theme |
 | Low-relevance recent/current role | 1–2: its single most transferable proof, not its core duty |
 | Low-relevance older role | 0–1 (the header line alone is fine) |
@@ -62,6 +62,7 @@ For each role, pick the facts that prove the themes:
 - Hebrew: action nouns ("ניהול צוות של 6", "הובלת…"), no first person, formal register, tool names in Latin script. Action nouns also avoid grammatical gender. Titles still need the user's form (מנהל/מנהלת).
 - An older, junior role still reads at the candidate's current level: pick its most senior true fact.
 - If a line runs too long, cut the "by doing Z" clause before cutting the result.
+- **Breadth:** up to 2 bullets in the CV may prove no theme when each shows a different, true capability the employer would value. They show the candidate is more than the themes (Ron, 2026-11-30). Anything else that proves nothing is cut.
 
 ### 5. Summary: only if it earns its space
 - Write one only when the target title differs from the latest title, when the career needs a through-line, or when experience is thin. Otherwise use a one-line headline or nothing.
