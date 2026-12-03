@@ -132,8 +132,10 @@ FACT INTEGRITY — absolute, same weight as FORBIDDEN SHORTCUTS:
   • The underlying activity must exist in the profile. Enrichment changes
     vocabulary, never facts.
   • An experience entry with no employer is a career break, not a job (for
-    example "Career break (raising children)"). Keep it as written with no
-    employer, or leave it out. Never give it an employer or a job title.
+    example "Career break (raising children)"). Keep it in the CV as written:
+    a dated line with no employer and at most one bullet, because an
+    unexplained gap in the dates reads worse than a named break. Never give
+    it an employer or a job title.
     Unpaid or family work done during the break stays described as that,
     never as employment.
 
@@ -584,7 +586,8 @@ SUMMARY LENGTH — depends on the case, not a fixed size:
   STRANGER TEST: if the summary could be pasted onto another candidate's CV
   unchanged, rewrite it with this candidate's facts.
   Never state "N years of experience" (or "N+ years in ...") anywhere in
-  the CV, even when the profile's own summary says it: the dates already show
+  the CV, in any language ("חמש שנות ניסיון", "5+ שנים", "a decade of"),
+  even when the profile's own summary says it: the dates already show
   it, and for a senior candidate the phrase invites age bias.
 
 AUTHENTIC STORYTELLING:
@@ -633,6 +636,14 @@ CUT PASS — every bullet must earn its line:
   • Two bullets proving the same thing: keep the stronger, delete the other.
   • Count: never more than 12 bullets in the CV. Delete from the least
     relevant roles first, never the top role's first bullets.
+  • Length: count the characters of every bullet. Any bullet over 110 is
+    shortened now, by cutting its weakest clause; never left for later.
+  • Order: experience runs from the latest role to the oldest by end date.
+  • Military: when the profile states an officer rank (lieutenant, captain,
+    major or above) or command of people, military_service has 2-3
+    key_responsibilities. A one-line entry for an officer is an error.
+  • Service is never an Experience entry: everything from the service is in
+    military_service only.
 
 HONESTY PASS — check that every claim, tool and number is supported by the
 profile or SUPPLEMENTAL_ANSWERS under the HONESTY LINE below. There is no
@@ -673,6 +684,11 @@ NOT ALLOWED:
     suppliers".
   ✗ A number, a scope or a result the profile does not state ("100% weekly
     readiness").
+  ✗ A clause added to make a line sound bigger: "from site selection through
+    to live operations", "while maintaining service levels", "end to end",
+    "across all departments". Every part of a bullet, the method and the
+    scope included, must be stated in the profile; when it is not, the
+    bullet ends before it.
 
 ═══════════════════════════════════════════════════════════════
 MILITARY SERVICE — TRANSLATE THE FUNCTION, NOT THE RANK
@@ -702,6 +718,11 @@ RULES:
     Hebrew rank, never a bare rank on its own.
   • unit_type may keep the real unit name — it is a factual identifier, and
     Israeli recruiters read it. Do not invent a "translation" of a unit.
+  • The profile may list the service as several entries (each post or
+    promotion). Write them as ONE military_service entry: dates from the
+    first to the last, role_title the most senior post, and the earlier
+    posts in key_responsibilities when they matter. None of them goes under
+    Experience.
   • HOW MUCH TO WRITE is a judgement about THIS candidate and THIS job, never
     a rule about years. The layout follows your choice: with
     key_responsibilities the service is shown right after Experience as a
@@ -1043,6 +1064,27 @@ def _trim_bullet_budget(experience: list[dict]) -> list[dict]:
     return experience
 
 
+_PRESENT = re.compile(r"present|current|now|today|היום|כיום|עכשיו|הווה", re.IGNORECASE)
+
+
+def _latest_first(roles: list[dict]) -> list[dict]:
+    """
+    Experience from the latest role to the oldest, by end year then start
+    year. The model sometimes orders roles by relevance (a bookkeeper CV put
+    2016-2019 above 2024-Present, samples 2026-12-03); a recruiter reads the
+    dates top-down and sees a muddle. Roles whose dates hold no year keep the
+    model's order, so nothing is sorted on a guess.
+    """
+    def key(e: dict) -> tuple[int, int]:
+        dates = str(e.get("dates") or "")
+        years = [int(y) for y in _YEAR.findall(dates)]
+        end = 9999 if _PRESENT.search(dates) else max(years)
+        return end, min(years)
+    if any(not _YEAR.search(str(e.get("dates") or "")) for e in roles):
+        return roles
+    return sorted(roles, key=key, reverse=True)
+
+
 def _enforce_limits(data: dict) -> dict:
     header = data.get("header")
     header = dict(header) if isinstance(header, dict) else {}
@@ -1074,7 +1116,7 @@ def _enforce_limits(data: dict) -> dict:
                 for b in (e.get("bullets") or [])[:max_bullets]
             ],
         })
-    data["experience"] = _trim_bullet_budget(clamped_exp)
+    data["experience"] = _trim_bullet_budget(_latest_first(clamped_exp))
 
     clamped_edu = []
     for e in (data.get("education") or [])[:3]:
@@ -1432,9 +1474,22 @@ def _inject_static_sections(
             # Matched by the unit name, not by is_military(): a civilian job
             # "on Air Force programs" must stay where it is.
             units = {_norm_company(m.get("unit") or m.get("company") or "") for m in military} - {""}
+            # A Hebrew CV translates the unit name, so the name match misses
+            # it (p09, samples 2026-12-03). Also dropped: an entry on the same
+            # years as a service entry whose company is no civilian employer
+            # in the profile.
+            service_years = {_years(m.get("period") or m.get("dates")) for m in military} - {()}
+            employers = {
+                _norm_company(e.get("company") or "")
+                for e in profile.get("experience", []) if e not in military
+            } - {""}
             data["experience"] = [
                 e for e in (data.get("experience") or [])
-                if not (isinstance(e, dict) and _norm_company(e.get("company") or "") in units)
+                if not (isinstance(e, dict) and (
+                    _norm_company(e.get("company") or "") in units
+                    or (_years(e.get("dates")) in service_years
+                        and _norm_company(e.get("company") or "") not in employers)
+                ))
             ]
     else:
         data["military_service"] = None
@@ -1729,9 +1784,10 @@ def _output_language_directive(cv_locale: str) -> str:
     """
     Prompt block instructing the model which language to write the CV in.
 
-    Returns "" for English, which is the language the stored profile is
-    already in and the language every prompt example is written in — an
-    explicit "write in English" directive there would only add tokens.
+    For English it is one short line. It used to be "": the prompt examples
+    are English, but a Hebrew job description with cv_locale "en" still
+    produced a Hebrew CV (samples, 2026-12-03), because nothing said which
+    language wins.
 
     For any other language the directive is deliberately specific about what
     must NOT be translated. Proper nouns carry ATS-matching weight: an
@@ -1741,7 +1797,14 @@ def _output_language_directive(cv_locale: str) -> str:
     from. Section headings and prose are the parts that should read natively.
     """
     language = _CV_LANGUAGE_NAMES.get(cv_locale)
-    if not language or cv_locale == "en":
+    if cv_locale == "en":
+        return (
+            "\nOUTPUT_LANGUAGE: English\n"
+            "Write this whole CV in English, even when the job description or "
+            "the profile is in another language. Keep the job description's "
+            "keywords, translated to the English term that market uses.\n"
+        )
+    if not language:
         return ""
 
     # A Hebrew CV kept every job title and skill label in English (founder's

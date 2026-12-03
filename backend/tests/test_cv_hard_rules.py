@@ -130,4 +130,4 @@ def test_the_honesty_line_applies_to_a_hebrew_cv():
     he = tailor._output_language_directive("he")
     assert "The HONESTY LINE holds in Hebrew" in he
     assert "הקמת תהליכי CI/CD" in he and "never" in he
-    assert tailor._output_language_directive("en") == ""
+    assert "HONESTY LINE" not in tailor._output_language_directive("en")

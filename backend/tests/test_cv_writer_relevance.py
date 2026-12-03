@@ -175,3 +175,49 @@ async def test_the_request_carries_no_keyword_quota(monkeypatch):
     # message ("keyword coverage (>=16/20 required)") until 2026-12-03.
     _, user = await _tailor(monkeypatch, {"summary": "S.", "experience": []})
     assert "16/20" not in user and "coverage" not in user
+
+
+# ── Defects found in the samples of 2026-12-03 ────────────────────────────────
+
+def test_no_clause_the_profile_does_not_state():
+    assert "from site selection through" in PROMPT and "while maintaining service levels" in PROMPT
+
+
+def test_final_check_counts_length_order_and_officer():
+    step5 = PROMPT.split("STEP 5")[1].split("HONESTY LINE")[0]
+    assert "Any bullet over 110" in step5
+    assert "latest role to the oldest" in step5
+    assert "A one-line entry for an officer is an error" in step5
+
+
+def test_a_career_break_stays_on_the_page():
+    assert "or leave it out. Never give it an employer" not in PROMPT
+    assert "unexplained gap in the dates" in PROMPT
+
+
+def test_no_years_phrase_in_any_language():
+    assert "חמש שנות ניסיון" in PROMPT
+
+
+def test_several_service_entries_become_one():
+    assert "Write them as ONE military_service entry" in PROMPT
+
+
+def test_an_english_cv_is_english_even_for_a_hebrew_ad():
+    assert "even when the job description" in tailor._output_language_directive("en")
+
+
+def test_roles_run_latest_first():
+    roles = [{"dates": "2016 - 2019"}, {"dates": "2024 - Present"}, {"dates": "2019 - 2024"}]
+    assert [r["dates"] for r in tailor._latest_first(roles)] == ["2024 - Present", "2019 - 2024", "2016 - 2019"]
+    undated = [{"dates": "2016 - 2019"}, {"dates": ""}, {"dates": "2024 - Present"}]
+    assert tailor._latest_first(undated) == undated          # no guessing
+
+
+async def test_service_written_under_experience_in_hebrew_is_moved_out(monkeypatch):
+    # The model translated the unit name, so a name match missed it (p09).
+    cv, _ = await _tailor(monkeypatch, {"summary": "S.", "experience": [
+        {"role": "מנהל", "company": "Shop", "dates": "2005 - Present", "bullets": ["a"]},
+        {"role": "טכנאי", "company": "חיל האוויר", "dates": "2000 - 2003", "bullets": ["b"]}]})
+    assert [e["company"] for e in cv["experience"]] == ["Shop"]
+    assert cv["military_service"]["role_title"] == "Technician"

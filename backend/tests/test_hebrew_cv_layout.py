@@ -70,7 +70,7 @@ def test_hebrew_directive_translates_titles_and_keeps_proper_nouns():
     d = _output_language_directive("he")
     assert "every role title" in d and "skill category label" in d
     assert "Jira" in d and "company" in d          # proper nouns stay as they are
-    assert _output_language_directive("en") == ""
+    assert "Jira" not in _output_language_directive("en")
 
 
 PROFILE_EDU = [{"degree": "B.A. Business Administration & Digital Innovation",
