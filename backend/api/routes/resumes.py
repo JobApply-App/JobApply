@@ -25,7 +25,7 @@ from backend.services.pdf_builder import (
 
 TEMPLATE_IDS = frozenset(t["id"] for t in TEMPLATE_REGISTRY)
 from backend.models.cv import normalize_cv
-from backend.services.user_profile import get_profile, save_user_personal_field
+from backend.services.user_profile import get_profile, save_user_languages, save_user_personal_field
 from backend.services.match_score_service import (
     compute_match_score_async,
     _cv_experience_text,
@@ -671,7 +671,10 @@ async def tailor_resume(req: TailorRequest, user: CurrentUser = Depends(get_curr
                 # Strip the "core_" prefix to get the profile field name
                 field = qid[len("core_"):]
                 try:
-                    save_user_personal_field(user.user_id, field, answer)
+                    if field == "languages":
+                        save_user_languages(user.user_id, answer)
+                    else:
+                        save_user_personal_field(user.user_id, field, answer)
                     logger.info(
                         "[resumes/tailor] Saved core profile field '%s' for job %s",
                         field, req.job_id,

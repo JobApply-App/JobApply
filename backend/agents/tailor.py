@@ -1811,6 +1811,11 @@ _CORE_QUESTIONS = {
         # personal.location_skipped and stops this question for good.
         "optional": True,
     },
+    "languages": {
+        "id":       "core_languages",
+        "question": "Which languages do you speak, and at what level?",
+        "context":  "Every CV lists your languages and level. Asked once, saved to your profile.",
+    },
     "linkedin": {
         "id":       "core_linkedin",
         "question": "What is your LinkedIn profile URL? (e.g. linkedin.com/in/your-name)",
@@ -1908,9 +1913,16 @@ def _core_profile_gaps(user_id: str) -> list[dict]:
     real user with a complete profile could be blocked (or, as here, waved
     through) on the basis of someone else's data.
     """
-    personal = _resolve_profile(user_id).get("personal", {}) or {}
+    profile = _resolve_profile(user_id)
+    personal = profile.get("personal", {}) or {}
     gaps: list[dict] = []
     for field, spec in _CORE_QUESTIONS.items():
+        if field == "languages":
+            # A profile list, not a personal field (founder, 2026-12-03:
+            # every CV shows the candidate's languages and level).
+            if not profile.get("languages"):
+                gaps.append(spec)
+            continue
         if spec.get("optional") and personal.get(f"{field}_skipped"):
             continue
         if not str(personal.get(field) or "").strip():

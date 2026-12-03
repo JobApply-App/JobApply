@@ -456,6 +456,11 @@ export interface Dict {
     skip_question:    string
     optional_hint:    string
     optional_hint_linkedin: string
+    lang_name_placeholder: string
+    lang_level_placeholder: string
+    lang_add:         string
+    lang_remove:      string
+    lang_levels:      Record<'Native' | 'Fluent' | 'Professional Working' | 'Limited Working' | 'Elementary', string>
     step_back:        string
     step_next:        string
     skip_all_title:   string
@@ -496,6 +501,10 @@ export interface Dict {
     }
     core_questions: {
       core_name: {
+        q: string
+        ctx: string
+      }
+      core_languages: {
         q: string
         ctx: string
       }

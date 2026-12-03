@@ -36,6 +36,8 @@ def test_answers_are_saved_per_user_and_not_asked_again(uid, monkeypatch):
     assert up.save_user_personal_field(uid, "phone", "050-1234567")
     assert up.save_user_personal_field(uid, "location", "Haifa")
     assert up.save_user_personal_field(uid, "name", "Sahar Levi")
+    assert _gap_ids(uid) == ["core_languages", "core_linkedin"]
+    assert up.save_user_languages(uid, '[{"language": "Hebrew", "level": "Native"}]')
     assert _gap_ids(uid) == ["core_linkedin"]          # optional, asked once
 
     # Skipping an optional question is remembered (and saves no fake value).
@@ -111,3 +113,17 @@ def test_phone_typed_at_sign_up_reaches_the_profile(uid, monkeypatch):
     finally:
         with ENGINE.begin() as c:
             c.execute(text("DELETE FROM auth.users WHERE id = CAST(:u AS uuid)"), {"u": uid})
+
+
+def test_languages_answer_is_saved_to_the_profile(uid):
+    answer = '[{"language": "Hebrew", "level": "Native"}, {"language": "English", "level": "Fluent"}]'
+    assert up.save_user_languages(uid, answer)
+    assert up.get_profile(uid)["languages"] == [
+        {"language": "Hebrew", "level": "Native"}, {"language": "English", "level": "Fluent"}]
+
+
+def test_languages_answer_typed_as_text():
+    assert up.parse_languages_answer("Hebrew - native, English: fluent, French") == [
+        {"language": "Hebrew", "level": "Native"}, {"language": "English", "level": "Fluent"},
+        {"language": "French", "level": ""}]
+    assert up.parse_languages_answer("") == [] and up.parse_languages_answer("[]") == []

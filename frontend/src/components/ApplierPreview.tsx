@@ -19,6 +19,7 @@ import { TemplateSelectorBar } from './TemplateSelectorBar'
 import { LiveEditor } from './LiveEditor'
 import { RenderWait } from './RenderWait'
 import { dominantLanguage } from '@/lib/textLanguage'
+import { LANGUAGE_LEVELS, languagesComplete, parseLanguageRows, type LanguageRow } from '@/lib/languagesAnswer'
 import type { CvData } from './LiveEditor'
 
 // ── Icons ─────────────────────────────────────────────────────────────────────
@@ -167,6 +168,72 @@ function JobInfoCard({ job }: { job: Job }) {
   )
 }
 
+// ── LanguagesAnswer — the core_languages question ────────────────────────────
+// Every CV lists the candidate's languages and level (founder, 2026-12-03).
+// The answer goes to the server as a JSON list; levels are the five the
+// profile and the CV use, so nothing is guessed from free text.
+
+function LanguagesAnswer({ value, onChange, disabled }: {
+  value: string
+  onChange: (value: string) => void
+  disabled: boolean
+}) {
+  const A = useI18n().t.applier
+  const rows = parseLanguageRows(value)
+  const set = (next: LanguageRow[]) => onChange(JSON.stringify(next))
+  const field = 'rounded-lg border border-slate-200 bg-slate-50 text-[12.5px] text-slate-800 placeholder-slate-400 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-teal-200 disabled:opacity-60'
+  return (
+    <div className="flex flex-col gap-2">
+      {rows.map((r, i) => (
+        <div key={i} className="flex gap-2 items-center">
+          <input
+            dir="auto"
+            value={r.language}
+            maxLength={20}
+            onChange={e => set(rows.map((x, j) => j === i ? { ...x, language: e.target.value } : x))}
+            placeholder={A.lang_name_placeholder}
+            aria-label={A.lang_name_placeholder}
+            disabled={disabled}
+            className={`${field} flex-1 min-w-0`}
+          />
+          <select
+            value={r.level}
+            onChange={e => set(rows.map((x, j) => j === i ? { ...x, level: e.target.value } : x))}
+            aria-label={A.lang_level_placeholder}
+            disabled={disabled}
+            className={`${field} w-[44%] shrink-0`}
+          >
+            <option value="">{A.lang_level_placeholder}</option>
+            {LANGUAGE_LEVELS.map(l => <option key={l} value={l}>{A.lang_levels[l]}</option>)}
+          </select>
+          {rows.length > 1 && (
+            <button
+              type="button"
+              onClick={() => set(rows.filter((_, j) => j !== i))}
+              disabled={disabled}
+              aria-label={A.lang_remove}
+              title={A.lang_remove}
+              className="shrink-0 w-7 h-7 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition"
+            >
+              ×
+            </button>
+          )}
+        </div>
+      ))}
+      {rows.length < 5 && (
+        <button
+          type="button"
+          onClick={() => set([...rows, { language: '', level: '' }])}
+          disabled={disabled}
+          className="self-start text-[12px] font-medium text-teal-700 hover:text-teal-900 disabled:opacity-60"
+        >
+          {A.lang_add}
+        </button>
+      )}
+    </div>
+  )
+}
+
 // ── MissingDataForm — step-by-step wizard ────────────────────────────────────
 
 function MissingDataForm({
@@ -199,7 +266,8 @@ function MissingDataForm({
   const isLast    = safeIdx === requests.length - 1
   const total     = requests.length
   const curAnswer = (answers[current?.id ?? ''] || '').trim()
-  const canNext   = curAnswer.length > 0
+  const isLangQ   = current?.id === 'core_languages'
+  const canNext   = isLangQ ? languagesComplete(curAnswer) : curAnswer.length > 0
   const optional  = !!current?.optional || current?.id === 'core_location' || current?.id === 'core_linkedin'
   const skipped   = curAnswer === SKIP_ANSWER
   // Skipping records the choice and moves on (or submits on the last step,
@@ -248,6 +316,13 @@ function MissingDataForm({
             {current.id === 'core_linkedin' ? A.optional_hint_linkedin : A.optional_hint}
           </p>
         )}
+        {isLangQ ? (
+          <LanguagesAnswer
+            value={answers[current.id] || ''}
+            onChange={v => onChange(current.id, v)}
+            disabled={submitting}
+          />
+        ) : (
         <textarea
           key={current.id}
           value={skipped ? '' : (answers[current.id] || '')}
@@ -257,6 +332,7 @@ function MissingDataForm({
           disabled={submitting}
           className="w-full rounded-lg border border-slate-200 bg-slate-50 text-[12.5px] text-slate-800 placeholder-slate-400 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-teal-200 disabled:opacity-60 transition resize-none"
         />
+        )}
       </div>
 
       {/* ── Progress dots ── */}
