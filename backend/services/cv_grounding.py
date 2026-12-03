@@ -63,6 +63,7 @@ seniority or scope. It is a necessary layer, not a sufficient one.
 """
 from __future__ import annotations
 
+import json
 import logging
 import re
 from dataclasses import dataclass, field
@@ -76,7 +77,13 @@ from backend.services.cv_assembly_engine import (  # noqa: F401
     load_verified_facts,
 )
 
-_NUMBER_RE = re.compile(r"[$€₪£]?\d[\d,.]*\s?(?:%|k|m|b|million|billion|thousand)?", re.I)
+# The unit must end at a word boundary: without it "5 months" read as "5m", so a
+# Hebrew bullet saying "5 חודשים" looked unverified and was deleted (2026-12-03).
+# It also ends on a digit, so "in 2021." is 2021, not "2021.".
+_NUMBER_RE = re.compile(r"[$€₪£]?\d(?:[\d,.]*\d)?(?:\s?(?:%|(?:k|m|b|million|billion|thousand|מיליון|מיליארד|אלף)\b))?", re.I)
+# One spelling per amount, so "$2.1M", "2.1 million dollars" and "2.1 מיליון"
+# compare equal. The currency is dropped: the profile often names it in words.
+_UNITS = {"million": "m", "מיליון": "m", "billion": "b", "מיליארד": "b", "thousand": "k", "אלף": "k"}
 _PROPER_RE = re.compile(r"\b[A-Z][a-zA-Z0-9]{2,}(?:\.[a-z]{2,3})?\b")
 
 # Sentence boundary = start of string, or after . ! ? : ; • - and whitespace.
@@ -109,7 +116,9 @@ def extract_literals(text: str) -> set[str]:
     text = str(text or "")
 
     for m in _NUMBER_RE.finditer(text):
-        cleaned = re.sub(r"[\s,]", "", m.group(0)).lower()
+        cleaned = re.sub(r"[\s,$€₪£]", "", m.group(0)).lower()
+        for word, unit in _UNITS.items():
+            cleaned = cleaned.replace(word, unit)
         if cleaned:
             out.add(cleaned)
 
@@ -127,6 +136,24 @@ def extract_literals(text: str) -> set[str]:
             continue     # sentence-opening verb, not an entity
         out.add(token)
 
+    return out
+
+
+def _profile_words(text: str) -> set[str]:
+    """
+    What the profile's own words license beyond its literals: each word in any
+    case ("account executive" supports "Account Executive"), and the initials
+    of each run of 3-4 words on a line ("net revenue retention" supports "NRR",
+    "quarterly business reviews" supports "QBRs").
+    """
+    out: set[str] = set()
+    for line in str(text or "").splitlines():
+        words = re.findall(r"[A-Za-z][A-Za-z0-9]*", line)
+        out.update(w.lower() for w in words)
+        for n in (3, 4):
+            for i in range(len(words) - n + 1):
+                initials = "".join(w[0] for w in words[i:i + n]).lower()
+                out.update((initials, initials + "s"))
     return out
 
 
@@ -155,7 +182,8 @@ def build_corpus(
     # as the fix making things worse rather than never having run.
     try:
         from backend.services.user_profile import build_full_text
-        corpus |= extract_literals(build_full_text(user_id))
+        profile_text = build_full_text(user_id)
+        corpus |= extract_literals(profile_text) | _profile_words(profile_text)
     except Exception as exc:
         logger.warning("[cv-grounding] profile text unavailable for %s: %s",
                        user_id, str(exc)[:160])
@@ -398,6 +426,27 @@ class GroundingGate:
         return out, report
 
 
+def _last_rewrites_object(raw: str) -> Optional[dict]:
+    """The last complete {"rewrites": ...} object in a reply, or None.
+
+    Claude often answers with the JSON and then thinks aloud ("Wait, let me
+    re-examine..."), sometimes with a second, corrected object. Reading the
+    reply as one JSON document failed, and every flagged bullet was then
+    deleted instead of repaired: 4 of one CV's 9 bullets (2026-12-03).
+    """
+    decoder, found, i = json.JSONDecoder(), None, raw.find("{")
+    while i != -1:
+        try:
+            obj, end = decoder.raw_decode(raw, i)
+        except ValueError:
+            end = i + 1
+        else:
+            if isinstance(obj, dict) and "rewrites" in obj:
+                found = obj
+        i = raw.find("{", end)
+    return found
+
+
 async def reground_bullets(
     bullets: list[str],
     *,
@@ -449,15 +498,12 @@ async def reground_bullets(
     )
 
     raw = result.text.strip()
-    if raw.startswith("```"):
-        raw = raw.strip("`")
-        if raw.startswith("json"):
-            raw = raw[4:]
-    start, end = raw.find("{"), raw.rfind("}")
-    if start != -1 and end != -1:
-        raw = raw[start:end + 1]
-
-    parsed = parse_json_robust(raw, context="cv_grounding_repair")
+    parsed = _last_rewrites_object(raw)
+    if parsed is None:
+        start, end = raw.find("{"), raw.rfind("}")
+        if start != -1 and end != -1:
+            raw = raw[start:end + 1]
+        parsed = parse_json_robust(raw, context="cv_grounding_repair")
     if not parsed:
         return {}
 

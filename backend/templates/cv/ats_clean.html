@@ -44,16 +44,20 @@ html, body {
 .sec-title + .exp-entry { margin-top: 0; }
 .entry-hdr { display: flex; justify-content: space-between; align-items: baseline; gap: 12pt; }
 .entry-meta { flex: 1; min-width: 0; }
-.entry-role { display: block; font-size: 11pt; font-weight: 700; }
-.entry-company { display: block; }
+.entry-role { display: inline; font-size: 11pt; font-weight: 700; }
+.entry-company { display: inline; margin-inline-start: 6pt; padding-inline-start: 6pt; border-inline-start: 1pt solid currentColor; }
 .entry-dates { flex-shrink: 0; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .bullets { margin-top: 2pt; padding-inline-start: 13pt; }
 .bullets li { margin-top: 1pt; }
 
 .edu-entry { margin-top: 6pt; }
 .sec-title + .edu-entry { margin-top: 0; }
-.edu-degree { display: block; font-size: 11pt; font-weight: 700; }
-.edu-institution { display: block; }
+.edu-degree { display: inline; font-size: 11pt; font-weight: 700; }
+.edu-institution { display: inline; margin-inline-start: 6pt; padding-inline-start: 6pt; border-inline-start: 1pt solid currentColor; }
+/* Title and company sit on one line; each keeps its own text direction so
+   a Hebrew title ending in English ("מנהל/ת Product") does not run into an
+   English company name with the separator landing inside the title. */
+.entry-role, .entry-company, .edu-degree, .edu-institution { unicode-bidi: isolate; }
 .edu-honors, .edu-coursework { display: block; font-size: 9.5pt; color: #333; }
 
 .skill-cat + .skill-cat { margin-top: 3pt; }

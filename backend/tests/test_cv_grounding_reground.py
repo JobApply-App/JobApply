@@ -148,3 +148,42 @@ async def test_reground_and_filter_empty_corpus_skips_entirely():
     out, report = await gate.reground_and_filter(cv_data, user_id="u", model="m")
     assert out["experience"][0]["bullets"] == ["Grew Acme's revenue by 999%"]
     assert report.checked == 0
+
+
+def test_months_are_not_millions():
+    """"5 months" was read as "5m", so a Hebrew "5 חודשים" was deleted as unverified."""
+    from backend.services.cv_grounding import extract_literals
+    assert "5" in extract_literals("Cleared a backlog of 5 months in the first 6 weeks")
+    assert extract_literals("סגירת פיגור של 5 חודשים") <= extract_literals("a backlog of 5 months")
+    assert "5m" in extract_literals("a budget of 5M NIS")
+    # One amount, three spellings.
+    assert (extract_literals("$2.1M") == extract_literals("worth 2.1 million dollars")
+            == extract_literals("בשווי 2.1 מיליון דולר") == {"2.1m"})
+    assert "40%" in extract_literals("raised throughput by 40%")
+    assert extract_literals("Reached 93% renewal in 2021.") == {"93%", "2021"}
+
+
+@pytest.mark.asyncio
+async def test_prose_after_the_json_does_not_lose_the_rewrites():
+    reply = ('{"rewrites": [{"i": 1, "text": "first try"}]}\n\nWait, let me re-examine.\n'
+             '```json\n{"rewrites": [{"i": 1, "text": "Cut late deliveries"}]}\n```\nDone {ok}.')
+    with patch("backend.services.llm_client.call_llm", AsyncMock(return_value=_llm_result(reply))):
+        out = await reground_bullets(["bad"], profile_text="p", model="m", user_id="u", purpose="t")
+    assert out == {"bad": "Cut late deliveries"}
+
+
+def test_the_profiles_own_words_and_initials_are_supported(monkeypatch):
+    from backend.services import cv_grounding, user_profile
+    monkeypatch.setattr(user_profile, "build_full_text", lambda uid: (
+        "Net revenue retention of 108% through renewals\n"
+        "Run quarterly business reviews; recovery plans with the account executive"))
+    corpus = cv_grounding.build_corpus("u1")
+    for ok in ("Reached NRR of 108%", "Run QBRs with clients", "Plans with the Account Executive"):
+        assert extract_unknown(ok, corpus) == set(), ok
+    for bad in ("Reached NRR of 120%", "Used Salesforce daily", "Cut churn with HubSpot"):
+        assert extract_unknown(bad, corpus), bad
+
+
+def extract_unknown(text, corpus):
+    from backend.services.cv_grounding import extract_literals
+    return extract_literals(text) - corpus

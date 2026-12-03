@@ -133,11 +133,12 @@ def _resolve_template(template_id: str | None) -> Path:
 # Scales .body down as a whole when the content is taller than the space
 # left under the header. .body does not clip (min-height:0, overflow
 # visible) so the scaled content is drawn whole; .page clips at A4.
-# Below MIN_SCALE (10pt body text would drop under 9pt) it stops shrinking
+# Below MIN_SCALE (10pt body text would drop under 8.5pt) it stops shrinking
 # and the bottom is cut off; data-fit-clipped records that so build_pdf
-# can log it instead of failing silently.
+# can log it instead of failing silently. 0.9 cut off a real 5-role CV in
+# production on 2026-11-29; a slightly smaller page beats a missing bottom.
 _FIT_SCRIPT = """(function () {
-  var MIN_SCALE = 0.9;
+  var MIN_SCALE = 0.85;
   var root = document.documentElement;
   var body = document.querySelector('.body');
   if (!body) return;
