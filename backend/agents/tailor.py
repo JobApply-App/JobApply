@@ -1516,6 +1516,22 @@ def _inject_static_sections(
                 # Already in {categories: [...]} format — use as-is
                 data["skills"] = profile_skills
 
+    # ── Languages ─────────────────────────────────────────────────────────────
+    # Every language the profile states, with its level, copied as written.
+    # Left to the model, two of six samples had no languages section and one
+    # dropped English (founder, 2026-12-03: every CV shows the candidate's
+    # languages and level). The PDF renders the names and levels in Hebrew
+    # for a Hebrew CV.
+    if not _explicitly_deleted("languages"):
+        profile_langs = [
+            {"language": _clip_word(str(l.get("language") or ""), _LIM["lang_name"]),
+             "level": _clip_word(_normalize_language_level(str(l.get("level") or "")), _LIM["lang_level"])}
+            for l in (profile.get("languages") or [])
+            if isinstance(l, dict) and str(l.get("language") or "").strip()
+        ][:5]
+        if profile_langs:
+            data["languages"] = profile_langs
+
     return data
 
 

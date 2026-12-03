@@ -139,7 +139,9 @@ async def _tailor(monkeypatch, cv_data):
     from types import SimpleNamespace
     from backend.schemas.job import DetailedAnalysis, JobMatch
 
-    profile = {"personal": {}, "education": [], "skills": [], "experience": [
+    profile = {"personal": {}, "education": [], "skills": [],
+               "languages": [{"language": "Hebrew", "level": "Native"}, {"language": "English", "level": "Good"}],
+               "experience": [
         {"company": "Shop", "role": "Manager", "period": "2005 - Present"},
         {"company": "Israeli Air Force", "role": "Technician", "period": "2000 - 2003", "kind": "military"}]}
     sent = {}
@@ -221,3 +223,16 @@ async def test_service_written_under_experience_in_hebrew_is_moved_out(monkeypat
         {"role": "טכנאי", "company": "חיל האוויר", "dates": "2000 - 2003", "bullets": ["b"]}]})
     assert [e["company"] for e in cv["experience"]] == ["Shop"]
     assert cv["military_service"]["role_title"] == "Technician"
+
+
+async def test_every_language_in_the_profile_reaches_the_cv(monkeypatch):
+    # Founder, 2026-12-03: two samples had no languages, one dropped English.
+    cv, _ = await _tailor(monkeypatch, {"summary": "S.", "experience": [],
+                                        "languages": [{"language": "Hebrew", "level": "Native"}]})
+    assert cv["languages"] == [{"language": "Hebrew", "level": "Native"}, {"language": "English", "level": "Good"}]
+
+
+def test_every_stored_level_has_a_hebrew_name():
+    from backend.services.pdf_builder import _HE_LANGUAGE_LEVELS
+    for level in ("Native", "Fluent", "Professional Working", "Limited Working", "Elementary", "Good"):
+        assert level.lower() in _HE_LANGUAGE_LEVELS, level

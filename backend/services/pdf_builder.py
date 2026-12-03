@@ -274,6 +274,9 @@ _HE_LANGUAGE_LEVELS = {
     "professional working proficiency": "רמה גבוהה", "advanced": "רמה גבוהה",
     "conversational": "רמה בינונית", "intermediate": "רמה בינונית",
     "limited working proficiency": "רמה בינונית", "basic": "בסיסית", "elementary": "בסיסית",
+    # The canonical levels the profile stores (cv_aggregator_service) and the
+    # writer normalises to; these reached a Hebrew CV in English.
+    "professional working": "רמה גבוהה", "limited working": "רמה בינונית", "good": "רמה טובה",
 }
 
 _HEBREW_CHAR = re.compile(r"[\u0590-\u05FF]")
