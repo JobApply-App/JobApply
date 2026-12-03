@@ -31,11 +31,11 @@ html, body {
 [dir="rtl"] .page { background: linear-gradient(to left, #DCE4D8 182pt, #fff 182pt); }
 
 .header {
-  flex-shrink: 0; background: #DCE4D8; padding: 28pt 28pt 16pt 18pt;
+  flex-shrink: 0; background: #DCE4D8; padding: 24pt 26pt 14pt 18pt;
   display: grid; grid-template-columns: 1fr auto; column-gap: 20pt; align-items: end;
   border-bottom: 1pt solid #B9C8B4;
 }
-[dir="rtl"] .header { padding: 28pt 18pt 16pt 28pt; }
+[dir="rtl"] .header { padding: 24pt 18pt 14pt 26pt; }
 .hdr-name { grid-column: 1; font-family: "Bona Nova", Georgia, serif; font-size: 31pt; font-weight: 700; line-height: 1.05; color: #25352A; }
 .hdr-title { grid-column: 1; margin-top: 5pt; font-size: 10.5pt; font-weight: 700; color: #4E6B54; }
 .hdr-contact { grid-column: 2; grid-row: 1 / span 2; text-align: end; font-size: 9pt; line-height: 1.6; color: #2C3A2F; }
@@ -45,7 +45,7 @@ html, body {
   flex: 1; min-height: 0;
   display: grid; grid-template-columns: 182pt 1fr; grid-template-areas: "aside main"; align-items: start;
 }
-.main { grid-area: main; padding: 14pt 28pt 22pt; }
+.main { grid-area: main; padding: 12pt 26pt 18pt; }
 .aside { grid-area: aside; padding: 14pt 18pt 22pt; font-size: 9.6pt; }
 .main-sec, .side-sec { margin-top: 10pt; }
 .main > :first-child, .aside > :first-child { margin-top: 0; }
@@ -60,8 +60,8 @@ html, body {
 .sec-title + .exp-entry { margin-top: 0; }
 .entry-hdr { display: flex; justify-content: space-between; align-items: baseline; gap: 10pt; }
 .entry-meta { flex: 1; min-width: 0; }
-.entry-role { display: block; font-size: 10.8pt; font-weight: 700; color: #25352A; }
-.entry-company { display: block; font-weight: 500; color: #4E6B54; }
+.entry-role { display: inline; font-size: 10.8pt; font-weight: 700; color: #25352A; }
+.entry-company { display: inline; margin-inline-start: 6pt; padding-inline-start: 6pt; border-inline-start: 1pt solid currentColor; font-weight: 500; color: #4E6B54; }
 .entry-dates { flex-shrink: 0; white-space: nowrap; font-variant-numeric: tabular-nums; color: #4E6B54; font-weight: 700; font-size: 9.3pt; }
 .bullets { margin-top: 2pt; padding-inline-start: 12pt; }
 .bullets li { margin-top: 1pt; }
@@ -69,8 +69,12 @@ html, body {
 
 .edu-entry { margin-top: 6pt; }
 .sec-title + .edu-entry { margin-top: 0; }
-.edu-degree { display: block; font-size: 10.8pt; font-weight: 700; color: #25352A; }
-.edu-institution { display: block; font-weight: 500; color: #4E6B54; }
+.edu-degree { display: inline; font-size: 10.8pt; font-weight: 700; color: #25352A; }
+.edu-institution { display: inline; margin-inline-start: 6pt; padding-inline-start: 6pt; border-inline-start: 1pt solid currentColor; font-weight: 500; color: #4E6B54; }
+/* Title and company sit on one line; each keeps its own text direction so
+   a Hebrew title ending in English ("מנהל/ת Product") does not run into an
+   English company name with the separator landing inside the title. */
+.entry-role, .entry-company, .edu-degree, .edu-institution { unicode-bidi: isolate; }
 .edu-honors, .edu-coursework { display: block; font-size: 9.3pt; color: #4A5650; }
 
 .skill-cat + .skill-cat { margin-top: 5pt; }
