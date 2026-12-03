@@ -877,13 +877,19 @@ def _merged_experience(onboarding: dict) -> list[dict]:
             for o in merged
         ):
             continue
+        # The CV's own lines for the role, verbatim (extraction keeps them since
+        # 2026-11-29). Older uploads only have the 1-2 sentence summary, which
+        # left the CV writer about one sentence per role to build 3-4 bullets
+        # from (docs/research/11-cv-writer-gap-analysis.md).
+        lines = [str(b).strip() for b in (c.get("bullets") or []) if str(b or "").strip()] \
+            if isinstance(c.get("bullets"), list) else []
         summary = str(c.get("summary") or "").strip()
         merged.append({
             "company": c.get("company", ""),
             "role":    c.get("role") or c.get("title") or "",
             "start":   c.get("start", ""),
             "end":     c.get("end", ""),
-            "bullets": [summary] if summary else [],
+            "bullets": lines or ([summary] if summary else []),
             "kind":    c.get("kind", ""),
             "source":  "cv",
         })
@@ -957,7 +963,9 @@ def get_profile(user_id: str) -> dict:
             "period":  f"{e.get('start', '')} - {e.get('end', '')}".strip(" -"),
             "start":   e.get("start", ""),
             "end":     e.get("end", ""),
-            "details": " ".join(str(b) for b in e.get("bullets", [])),
+            # " • " keeps the CV's lines apart; joined with a bare space they ran
+            # together into one sentence ("...a day Kept a CSAT of 96%").
+            "details": " • ".join(str(b) for b in e.get("bullets", [])),
             "kind":    e.get("kind", ""),
             "source":  e.get("source", ""),
         })
