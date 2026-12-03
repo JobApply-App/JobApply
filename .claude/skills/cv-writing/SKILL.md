@@ -16,7 +16,7 @@ Full rules with sources and evidence grades: `docs/research/10-cv-content-craft.
 - **No invention.** Every fact, number, tool and title comes from the user's profile or source CV. Never estimate a figure. If a strong bullet needs a number that isn't there, flag it as a question for the user ("How many accounts? From what baseline?").
 - **Real titles, real dates.** A headline may name the target role; experience entries keep the real title.
 - **Never penalise** a career pivot or overqualification (CLAUDE.md principle 3). Reframe by choosing true facts; never hide seniority by changing a title.
-- **One page.** About 8–10 one-line bullets in total. An English bullet is about 70–100 characters, never over 110: one printed line holds about 100 (Sage about 70). For Hebrew, measure rendered lines; don't assume the English figure.
+- **One page.** About 8–12 one-line bullets in total, only as many as fit the page. An English bullet is never over 110 characters and has no minimum (equal lengths read as AI): one printed line holds about 100 (Sage about 70). For Hebrew, measure rendered lines; don't assume the English figure.
 
 ## Procedure
 

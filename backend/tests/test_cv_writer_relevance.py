@@ -80,11 +80,11 @@ def test_an_only_job_can_carry_eight_bullets():
     assert len(out["experience"][0]["bullets"]) == 8
 
 
-def test_the_cv_never_carries_more_than_ten_bullets_and_the_top_role_keeps_its_own():
+def test_the_cv_never_carries_more_than_twelve_bullets_and_the_top_role_keeps_its_own():
     out = tailor._enforce_limits({"summary": "S.", "experience": [
-        _role("A", 3), _role("B", 6), _role("C", 3)]})
+        _role("A", 4), _role("B", 6), _role("C", 4)]})
     counts = [len(e["bullets"]) for e in out["experience"]]
-    assert sum(counts) == 10
+    assert sum(counts) == 12
     assert counts[1] == 6
     assert min(counts) >= 1
 
@@ -92,7 +92,7 @@ def test_the_cv_never_carries_more_than_ten_bullets_and_the_top_role_keeps_its_o
 def test_the_prompt_cuts_but_keeps_breadth():
     assert "CUT PASS" in PROMPT
     assert "BREADTH: up to 2 bullets" in PROMPT
-    assert "never more than 10 bullets in the CV" in PROMPT
+    assert "never more than 12 bullets in the CV" in PROMPT
 
 
 def test_a_missing_mandatory_requirement_gets_its_closest_true_evidence():
@@ -104,5 +104,74 @@ def test_no_years_of_experience_phrase():
 
 
 def test_bullets_fit_one_printed_line():
-    assert "70-100 characters" in PROMPT
+    assert "never more than 110 characters" in PROMPT
+    assert "70-100" not in PROMPT          # equal lengths read as machine-written
     assert LIMITS["exp_bullet"] == tailor._LIM["exp_bullet"] == 110
+
+
+# ── Founder's decisions of 2026-12-03, from the second research report
+#    (what professional writers and recruiters actually do) ──────────────────
+
+def test_must_haves_replace_the_keyword_table():
+    assert "5-8 MUST-HAVES" in PROMPT
+    assert "KEYWORD TABLE" not in PROMPT and "K20" not in PROMPT
+
+
+def test_only_numbers_that_matter_for_the_job():
+    assert "that number is mandatory" not in PROMPT
+    assert "Every stated number for a role is kept" not in PROMPT
+    assert "never drop one from a bullet you keep" in PROMPT      # a stated result stays
+
+
+def test_ordinary_verbs_are_allowed():
+    assert "BANNED VERBS" not in PROMPT
+    assert "spearheaded, leveraged, orchestrated, honed, streamlined" in PROMPT
+
+
+def test_the_persona_follows_the_job_not_saas():
+    assert "top-tier B2B SaaS" not in PROMPT
+    assert "in the sector of the job below" in PROMPT
+
+
+async def _tailor(monkeypatch, cv_data):
+    """TailorAgent.tailor with a stubbed model; returns (cv, user message sent)."""
+    import json
+    from types import SimpleNamespace
+    from backend.schemas.job import DetailedAnalysis, JobMatch
+
+    profile = {"personal": {}, "education": [], "skills": [], "experience": [
+        {"company": "Shop", "role": "Manager", "period": "2005 - Present"},
+        {"company": "Israeli Air Force", "role": "Technician", "period": "2000 - 2003", "kind": "military"}]}
+    sent = {}
+
+    async def fake_llm(**kw):
+        sent["user"] = kw["messages"][0]["content"]
+        return SimpleNamespace(text=json.dumps({"type": "cv", "cv_data": cv_data}))
+
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "test")
+    monkeypatch.setattr(tailor, "call_llm", fake_llm)
+    monkeypatch.setattr(tailor, "_resolve_profile", lambda uid: profile)
+    monkeypatch.setattr(tailor, "_core_profile_gaps", lambda uid: [])
+    monkeypatch.setattr(tailor, "_build_entity_intelligence_block", lambda uid: "")
+    job = JobMatch(job_id="j", title="Store Manager", company="Co", location="London", score=80.0,
+                   confidence_score=0, culture_fit_score=0, trajectory_alignment="",
+                   company_dna_inference="", investigation_points=[], reasons=[], jd_text="Run a store.",
+                   detailed_analysis=DetailedAnalysis(strengths=[], critical_gaps=[], strategic_advice=[]),
+                   user_id="u1")
+    out = await tailor.TailorAgent("u1").tailor(job)
+    return out["cv_data"], sent["user"]
+
+
+async def test_military_left_out_on_purpose_stays_out_but_forgotten_comes_back(monkeypatch):
+    base = {"summary": "S.", "experience": []}
+    cv, _ = await _tailor(monkeypatch, {**base, "military_service": None})
+    assert cv["military_service"] is None
+    cv, _ = await _tailor(monkeypatch, dict(base))
+    assert cv["military_service"]["role_title"] == "Technician"
+
+
+async def test_the_request_carries_no_keyword_quota(monkeypatch):
+    # The quota left the system prompt on 2026-11-20 but stayed in the user
+    # message ("keyword coverage (>=16/20 required)") until 2026-12-03.
+    _, user = await _tailor(monkeypatch, {"summary": "S.", "experience": []})
+    assert "16/20" not in user and "coverage" not in user

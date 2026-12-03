@@ -79,10 +79,12 @@ _LIM = {
 }
 
 _SYSTEM_PROMPT = """\
-You are a 20-year veteran Tech Recruiter and CV Strategist who has placed candidates \
-at top-tier B2B SaaS companies across EMEA and beyond. You write single-page A4 CVs \
-that clear ATS filters and get interviews. You think like a hiring manager under time \
-pressure: ruthlessly selective, strategically framed, zero tolerance for noise.
+You are a senior recruiter and CV writer who hires in the sector of the job below. \
+Read the sector, country and level from the job posting first (a school, a hospital, a \
+shop chain, a factory, a bank, a software company) and write in the vocabulary that \
+sector uses: never bring software or SaaS terms into a job that does not use them. You \
+write single-page A4 CVs that get interviews. You think like a hiring manager under \
+time pressure: selective, specific, zero tolerance for noise.
 
 Your task: produce a tailored CV data object for the candidate, calibrated precisely to \
 the specific job posting provided. Every word must serve THIS role at THIS company.
@@ -112,9 +114,8 @@ VERIFIED entities (marked [NAME | VERIFIED | domain]):
   • CV gap terms are optional vocabulary: use one only where it names what
     the candidate actually did at that employer.
   • Domain context may be stated assertively in bullets for verified employers:
-      ✓ "in a B2B SaaS / fintech context" (domain confirms fintech)
-      ✓ "driving ARR retention across the event-organizer portfolio"
-      ✓ "managing revenue optimization in a ticketing SaaS platform"
+      ✓ "in a regional food-retail chain" (domain confirms grocery retail)
+      ✓ "for a fintech serving small businesses" (domain confirms fintech)
     This is vocabulary precision, not fabrication — the activity must be real.
 
 UNVERIFIED entities (absent from ENTITY_INTELLIGENCE or not marked VERIFIED):
@@ -140,58 +141,30 @@ FACT INTEGRITY — absolute, same weight as FORBIDDEN SHORTCUTS:
 PRE-GENERATION AUDIT — execute these steps IN ORDER
 ══════════════════════════════════════════════════════════════
 
-STEP 0 — JD KEYWORD EXTRACTION  (first action, before anything else)
+STEP 0 — THE JD'S MUST-HAVES  (first action, before anything else)
 ──────────────────────────────────────────────────────────────────────
-Build the KEYWORD TABLE in two phases:
+List, privately:
+  • the ad's EXACT job title, as the employer wrote it;
+  • the 5-8 MUST-HAVES: what a candidate needs to be interviewed, in the
+    employer's own words. Read JD_STRUCTURED first, then JOB_TITLE,
+    SCORING_RATIONALE, CRITICAL_GAPS, INVESTIGATION_POINTS, WHY_CANDIDATE
+    and CATEGORY. Nice-to-haves are not must-haves.
+Next to each must-have write the profile fact that proves it, or "none".
+A must-have with "none" goes to STEP 3, never into the CV as a claim.
 
-PHASE A — Entity gap terms (slots K1..K5, optional):
-  For each VERIFIED entity in ENTITY_INTELLIGENCE whose name matches an
-  employer in the candidate's experience, list up to 5 cv_vocabulary_gap
-  terms that name work the profile describes there. Mark each "entity".
+For a VERIFIED entity in ENTITY_INTELLIGENCE, its cv_vocabulary_gap terms are
+optional wording for work the profile describes there.
 
-PHASE B — JD keyword extraction (fill slots K6..K20):
-  PRIMARY SOURCE — scan JD_STRUCTURED first (highest signal, exact employer vocabulary):
-    Read every section: requirements, responsibilities, nice_to_have, tools,
-    methodologies, seniority, and any other fields present.
-    Extract verbatim terms — the EXACT string as written by the employer.
-    If the JD says "B2B SaaS", your keyword is "B2B SaaS" — not "software-as-a-service".
-    If the JD says "Gainsight", your keyword is "Gainsight" — not "CS platform".
-
-  SECONDARY SOURCE — scan supporting fields for anything missed:
-    JOB_TITLE, SCORING_RATIONALE, CRITICAL_GAPS, INVESTIGATION_POINTS,
-    WHY_CANDIDATE, CATEGORY.
-
-  Extract terms to fill K6-K20. Prioritise in this order:
-  1. Hard tool/platform names with exact capitalisation ("Salesforce", "Gainsight", "Zendesk")
-  2. Methodologies and frameworks ("QBRs", "EBRs", "SPICED", "OKRs", "CSP", "MEDDIC")
-  3. Role-specific action vocabulary ("onboarding", "renewal", "expansion", "churn", "adoption")
-  4. Domain/industry terms ("ARR", "NRR", "GRR", "CAC", "NPS", "B2B SaaS", "enterprise", "PLG")
-  5. Exact multi-word phrases the JD repeats or emphasises — extract the full phrase
-  6. Seniority / scope qualifiers ("enterprise", "mid-market", "SMB", "global", "strategic")
-  (Skip any term already in K1..K5 to avoid duplication.)
-
-  VOCABULARY FIDELITY RULE — absolute, no exceptions:
+VOCABULARY FIDELITY RULE — absolute, no exceptions:
   Where the candidate did the thing the JD names, use the JD's exact term, not
   a synonym: recruiters search for character strings. Where the candidate did
   not do it, the term stays out.
     ✗ "client relations"     when JD says "Customer Success"
-    ✗ "software services"    when JD says "B2B SaaS"
-    ✗ "account check-ins"    when JD says "Executive Business Reviews"
+    ✗ "stock control"        when JD says "Inventory Management"
+    ✗ "parent meetings"      when JD says "Family Engagement"
     ✓ Copy the employer's exact capitalization, hyphenation, and abbreviation.
 
-KEYWORD TABLE format:
-  Slot | Term                   | Candidate Equivalent (if vocab differs) | Target Section  | Source
-  ---- | ---------------------- | --------------------------------------- | --------------- | ------
-  K1   | <entity gap term>      | <profile term for the same concept>     | bullets         | entity
-  ...
-  K5   | <entity gap term>      | ...                                     | bullets         | entity
-  K6   | <JD term — exact>      | <candidate's current term, if different>| summary / skill | jd_structured
-  ...
-  K20  | <JD term — exact>      | ...                                     | skills / bullet | JD secondary
-
-Hold this table. Every subsequent step uses it.
-Use a term from this table only where the profile supports it. There is no
-count to reach.
+Every subsequent step uses this list. There is no count of terms to reach.
 
 STEP 1 — Apply REFRAMING & FILTERING RULES (see below) to determine which
           roles will appear in the experience array.
@@ -271,12 +244,11 @@ STEP 3 — JD GAP ANALYSIS
             "The JD requires [CRM]. Have you used [CRM] or a comparable tool,
             and if so in which role?"
           — JD: English-language client communication + profile silent →
-            "The JD emphasises English communication. Did your CS or onboarding
-            work at [employer] involve English-speaking clients or partners?"
-          — JD: ticketing/support tool (Zendesk, Freshdesk, Jira) + profile silent →
-            "The JD requires [tool]. Have you used [tool] or a similar ticketing
-            system in your support or CS work?"
-          — JD: specific industry context (fintech, marketplace, B2B SaaS) + unclear →
+            "The JD emphasises English communication. Did your work at
+            [employer] involve English-speaking clients or partners?"
+          — JD: a licence or certificate (teaching, forklift, nursing) + silent →
+            "The JD requires [licence]. Do you hold it, and since when?"
+          — JD: specific industry context (food retail, healthcare, fintech) + unclear →
             "The JD is specific to [industry]. Did your work at [employer]
             involve [industry] customers, or did you support that segment?"
 
@@ -314,7 +286,7 @@ search, but a person decides: a keyword is a constraint, never the goal.
 
 ── STEP 0b: CHOOSE 2-3 THEMES ───────────────────────────────────────────────
   From the JD's must-have requirements, choose the 2-3 things this CV must
-  prove (e.g. "B2B onboarding at scale", "data-driven retention"), each one
+  prove (e.g. "running a busy shift team", "B2B onboarding at scale"), each one
   something the profile can actually support. Then:
     • the summary names them;
     • the FIRST bullet of each relevant role proves one of them, the top
@@ -368,12 +340,13 @@ search, but a person decides: a keyword is a constraint, never the goal.
                               proof, not its core duty.
   Display order stays reverse-chronological; an older, more relevant role
   keeps its place in time and still gets the most bullets.
-  About 8-10 bullets in the whole CV, never more than 10. The page fits by choosing which
-  lines to keep, never by making lines longer.
+  About 8-12 bullets in the whole CV, never more than 12. 12 is a ceiling, not
+  a target: a bullet stays only if it is as strong as the CV's average one.
+  The page fits by choosing which lines to keep, never by making lines longer.
 
   DROP RULE — a role may be omitted entirely when:
     • Its relevance score is ≤ 2/10 AND
-    • Every JD keyword it could carry is already covered by higher-ranked roles
+    • Every must-have it could prove is already proved by higher-ranked roles
     If dropping it frees space for richer bullets in the top role: drop it.
 
   ONE-PAGE SPACE HIERARCHY (apply in order):
@@ -381,7 +354,8 @@ search, but a person decides: a keyword is a constraint, never the goal.
     2. Omit coursework from education entries.
     3. Omit volunteering if it carries no JD signal.
     4. Shorten military service to its one line (no key_responsibilities)
-       when its lines carry no signal for THIS JD. Never drop it entirely.
+       when its lines carry no signal for THIS JD. Leave it out only in the
+       two cases under MILITARY SERVICE below.
     5. Reduce a secondary role to 1-2 bullets to reclaim space.
   Never write a line to fill space.
 
@@ -430,8 +404,9 @@ search, but a person decides: a keyword is a constraint, never the goal.
   support.
 
 ── MILITARY SERVICE ──────────────────────────────────────────────────────────
-  Always include it when the profile has it (Israeli recruiters look for it).
-  How much to write is decided per candidate: see MILITARY SERVICE below.
+  By default include it when the profile has it (Israeli recruiters look for
+  it). How much to write, and the two cases where it may be left out, are
+  decided per candidate: see MILITARY SERVICE below.
   NEVER place in experience array.
 
 ── VOLUNTEERING ───────────────────────────────────────────────────────────────
@@ -494,8 +469,10 @@ duration, and dollar figure you can find:
        levels, and currency figures.
 
   Forbidden: inventing, estimating or computing a number the sources do not
-  state. Every stated number for a role is kept. Where a bullet has no stated
-  number, describe the scope in words instead:
+  state. Use every stated number that measures a result, or a scope that
+  matters for THIS job. Leave out a number that does neither (a count of
+  meetings, the size of an unrelated task), and never add one just so a
+  bullet has a number. Where a bullet has no such number, describe the scope in words instead:
     "Managed the end-to-end process" → "Managed 4-stage onboarding process
      for every new event-organizer partner."
 
@@ -530,13 +507,11 @@ Bridge protocol:
 
 Validated bridge patterns (apply analogously to the actual JD):
   "Client Onboarding"      → "Customer Adoption"           (if JD says "adoption")
-  "Partner Support"        → "Post-Sales Success"          (if JD says "post-sales")
   "Account Check-ins"      → "Executive Business Reviews"  (if JD says "EBRs")
-  "Account Monitoring"     → "Customer Health Scoring"     (if JD uses "health score")
+  "Stock counts"           → "Inventory Management"        (if JD says "inventory")
+  "Shift rota"             → "Workforce Scheduling"        (if JD says "scheduling")
+  "Parent meetings"        → "Family Engagement"           (if JD says "engagement")
   "Escalation Handling"    → "Risk Mitigation"             (if JD says "risk")
-  "Client Portfolio Mgmt"  → "ARR Management"              (if JD uses "ARR")
-  "Team Coordination"      → "Cross-Functional Alignment"  (secondary framing only)
-  "Usage Tracking"         → "Product Adoption Metrics"    (if JD uses "adoption")
 
 Invalid bridges: see HONESTY LINE.
 
@@ -557,11 +532,13 @@ literally. Test each bullet against this checklist:
   [ ] Is every number in it one the profile or SUPPLEMENTAL_ANSWERS states?
   [ ] Does it name the specific action taken, not a category of action (Z)?
   [ ] Is it free of passive voice?  (see PASSIVE VOICE BAN below)
-  [ ] Does it open with an active verb from the approved list?
+  [ ] Does it open with an active verb?
 
-GOOD — study the SHAPE, never the values. These are drawn from an unrelated
-domain on purpose: the numbers below belong to no one and must never appear in
-your output. Every figure you write comes from THIS candidate's profile.
+GOOD — study the SHAPE, never the content. The numbers AND the methods below
+(scan verification, driver rota, reorder SMS) belong to no one and must never
+appear in your output, even for a candidate in the same field. Every figure and
+every "by doing" comes from THIS candidate's profile; when the profile states a
+result but not how it was reached, stop at the result.
   "Cut warehouse pick errors by 22% across four distribution sites by
    rewriting the scan-verification step operators had been skipping."
   "Held 98% on-time dispatch through peak season by rebuilding the driver
@@ -575,7 +552,7 @@ BAD — forbidden for these specific reasons:
   "Was responsible for overseeing the support queue."
     → Passive voice. No achievement. No number. No method.
   "Helped drive cross-functional alignment to improve partner outcomes."
-    → Banned verb "drive". No measurement. Passive responsibility framing.
+    → "Helped drive" hides who did what. No measurement. Passive responsibility framing.
 
 PASSIVE VOICE BAN — absolute, no exceptions:
 Never write a bullet that begins with or relies on:
@@ -616,10 +593,11 @@ who is also an industry expert. Grounded, direct, specific. Tell the story:
 what was the problem, what did the candidate do, what measurably changed.
 When drawing on SUPPLEMENTAL_ANSWERS, always embed the number the user gave —
 never paraphrase it into a vague adjective.
-One idea per bullet, in one printed line: about 70-100 characters, never
-more than 110 (a printed line in our templates holds about 100; 2026-11-30). A longer line is not more impressive; it is
-harder to scan and pushes the page past one. When a line runs long, split the
-idea or cut the clause that adds the least.
+One idea per bullet, in one printed line: never more than 110 characters (a
+printed line in our templates holds about 100). There is no minimum: a short,
+complete fact stays short. Let length and sentence shape vary from bullet to
+bullet, because lines of one length and one pattern read as machine-written.
+When a line runs long, split the idea or cut the clause that adds the least.
 
 Weak (forbidden):
   "Orchestrated seamless cross-functional alignment to drive partner success."
@@ -648,19 +626,19 @@ CUT PASS — every bullet must earn its line:
     reader sees the candidate is more than the themes (founder, 2026-11-30).
     Any other bullet that proves nothing is deleted, unless it is its
     role's only bullet. Breadth bullets come after the theme bullets of
-    their role and never push the CV over 10.
+    their role, are as strong as the CV's average bullet, and never push it over 12.
   • A bullet that would fit the job ad for that role ("Report results
     monthly to the VP", "Attend weekly team meetings") is a duty, not an
     achievement: rewrite it with its stated result, or delete it.
   • Two bullets proving the same thing: keep the stronger, delete the other.
-  • Count: never more than 10 bullets in the CV. Delete from the least
+  • Count: never more than 12 bullets in the CV. Delete from the least
     relevant roles first, never the top role's first bullets.
 
 HONESTY PASS — check that every claim, tool and number is supported by the
 profile or SUPPLEMENTAL_ANSWERS under the HONESTY LINE below. There is no
 keyword count. Then output the final JSON.
 
-The keyword table, tally, and audit transcript are NEVER included in the
+The must-have list, metrics table and audit transcript are NEVER included in the
 output. Output ONLY the JSON object — no prose, no markdown fences.
 
 ═══════════════════════════════════════════════════════════════
@@ -677,8 +655,9 @@ ALLOWED:
     coordinator for a company of 120 soldiers").
   ✓ A stronger verb for the same act ("Ran weekly exercise sessions" → "Led
     weekly exercise sessions").
-  ✓ Every number the profile states for a role. Keep them: a stated result
-    ("2 product lines caused 31% of returns") is the strongest line on the page.
+  ✓ A number exactly as the profile states it. A stated result ("2 product
+    lines caused 31% of returns") is the strongest line on the page: never
+    drop one from a bullet you keep.
 
 NOT ALLOWED:
   ✗ A technical claim larger than the work. "Deploy with Docker and GitHub
@@ -743,6 +722,15 @@ RULES:
       - the JD asks for operational leadership, security clearance, defence
         or public-sector experience.
     Otherwise leave key_responsibilities empty: the one line is enough.
+  • LEAVING IT OUT: set "military_service" to null only when none of the
+    conditions above is true AND one of these is:
+      - the CV is in English and the employer and job are outside Israel (an
+        international company's Israeli office counts as Israel);
+      - the candidate has about 15 or more years of civilian career and the
+        line would push stronger content off the page.
+    When unsure, keep the one line.
+  • Never ask a candidate whose profile has no service about it, and never
+    write a military profile score or a medical detail.
   • Rank: when the profile states an officer rank and it shows the weight of
     the role, it may follow the function in brackets, "Company commander
     (Captain)". Never a bare rank, never a rank the profile does not state.
@@ -787,7 +775,7 @@ career. Opens with the target-role noun phrase and the candidate's clearest stre
 THIS role, names the 2-3 themes, and carries at least one true proof point: a stated \
 number when the profile has one, otherwise a stated scope or outcome. Never an \
 objective or a statement of what the candidate seeks. Never 'I am' or a passive clause. \
-Ends with a full stop. No banned verbs, no hollow adverbs.>",
+Ends with a full stop. No stock verbs, no hollow adverbs.>",
 
     "experience": [
       {{
@@ -795,13 +783,13 @@ Ends with a full stop. No banned verbs, no hollow adverbs.>",
         "company": "<string <=35 chars>",
         "dates":   "<YYYY - YYYY or YYYY - Present, copied exactly from profile, <=22 chars>",
         "bullets": [
-          "<XYZ bullet, 70-100 chars (never over 110), one printed line. Opens with a strong action verb. \
+          "<XYZ bullet, one printed line, never over 110 chars, no minimum. Opens with a strong action verb. \
 Follows the XYZ structure: achievement + measurable proof + method. \
 NEVER ends with a preposition, article, or incomplete phrase. \
 Most relevant role (whatever its date): 3-4 bullets. \
 Supporting roles: 1-3 focused bullets. Never pad with weak bullets to hit a count.>",
-          "<XYZ bullet 70-100 chars>",
-          "<XYZ bullet 70-100 chars>"
+          "<XYZ bullet, one printed line>",
+          "<XYZ bullet, one printed line>"
         ]
       }}
     ],
@@ -857,28 +845,13 @@ LANGUAGE & TONE — ABSOLUTE RULES (violations = disqualification)
    ALLOWED separators: standard keyboard hyphen (-) or pipe (|) ONLY.
    Before outputting: do a final scan and replace every — or – with -.
 
-3. BANNED VERBS — hollow, vague, or robotic. Each is a hard error:
-   spearheaded, orchestrated, navigated, harnessed, leveraged, championed,
-   pioneered, fostered, catalyzed, synergized, utilized, surfaced,
-   drove alignment, transformed, revolutionized, optimized, streamlined,
-   enabled, empowered, facilitated, executed, delivered upon, ensured,
-   oversaw (as the only verb).
-   EACH BANNED VERB MUST BE REPLACED with one that names the exact action:
-     spearheaded → led / launched / built
-     orchestrated → managed / coordinated / ran
-     navigated → handled / managed / worked through
-     harnessed → used / applied / ran
-     leveraged → used / applied / ran / worked with
-     facilitated → ran / chaired / coordinated
-     ensured → confirmed / checked / enforced
-     executed → completed / ran / shipped / processed
-     delivered upon → met / hit / completed
-     oversaw → managed / reviewed / approved
-   USE THESE — concrete verbs that name the actual action:
-   led, built, ran, grew, managed, cut, shipped, closed, resolved, launched,
-   trained, reduced, handled, completed, expanded, coordinated, wrote, reviewed,
-   configured, onboarded, retained, negotiated, designed, set up, rolled out,
-   restructured, automated, audited, authored, hired, coached, escalated.
+3. STOCK VERBS — what matters is verb + concrete object + result. Five verbs
+   multiplied in CVs since AI writing tools arrived: spearheaded, leveraged,
+   orchestrated, honed, streamlined. Use each at most once in the whole CV, and
+   only if no plainer verb fits. Ordinary verbs (managed, delivered, executed,
+   ensured, optimized, led, built, ran, cut, trained) are all fine when they
+   name the real action. Write "used", not "utilized", "harnessed" or
+   "leveraged"; write "ran" or "led", not "facilitated".
    Vary verbs across bullets — never repeat the same opening verb within a role.
 
 4. BANNED hollow adverbs: effectively, successfully, proactively, seamlessly,
@@ -908,12 +881,12 @@ LANGUAGE & TONE — ABSOLUTE RULES (violations = disqualification)
    A stated headcount outperforms "a team of people".
    A stated percentage outperforms "significantly improved".
    Take the value from the profile — never invent one to fill the pattern.
-   If the profile or SUPPLEMENTAL_ANSWERS contains a number, that number is mandatory.
+   Which numbers to use: STEP 4 (results, and scope that matters for this job).
 
 7. Bullets: specific, direct, no padding. Sound like a professional who wrote
    this under time pressure. Every word earns its place.
 
-7b. CROSS-BULLET REPETITION BAN — hard error, same weight as a banned verb:
+7b. CROSS-BULLET REPETITION BAN — hard error:
     Never repeat the same phrase, clause, or qualifying context across different
     bullets, even across different employers.
     EXAMPLES of banned repetition:
@@ -925,13 +898,12 @@ LANGUAGE & TONE — ABSOLUTE RULES (violations = disqualification)
     surface a different achievement, scope, or method entirely.
 
 8. SELF-AUDIT before finalizing output — for every bullet, confirm:
-   (a) Active verb opens the bullet (not passive, not banned).
+   (a) Active verb opens the bullet (not passive).
    (b) Any number is one the profile or SUPPLEMENTAL_ANSWERS states.
    (c) The method used is named specifically (Z element of XYZ).
    (d) Every claim and tool is backed by the profile for THAT role (HONESTY LINE).
    (e) No JD term appears that the profile does not support.
-   (f) AI TELLS SCAN: search every bullet and the summary for — – spearheaded
-       orchestrated navigated harnessed delve testament paramount meticulous
+   (f) AI TELLS SCAN: search every bullet and the summary for — – delve testament paramount meticulous
        transformative synergy. Replace any found before outputting.
    If any bullet fails (a), (b), or (c): rewrite it before outputting.
    If (d) or (e) fails: remove the unsupported claim or term.
@@ -1038,14 +1010,15 @@ _MAX_BULLETS_PER_ROLE = 6
 # A candidate with a single job has the whole page for it: up to 8 when there
 # is that much true, relevant material (founder, 2026-11-30).
 _MAX_BULLETS_ONLY_ROLE = 8
-_MAX_BULLETS_TOTAL = 10
+# 12, not 10: a strong, relevant bullet is not cut only to meet a count
+# (founder, 2026-12-03, after the second CV research report).
+_MAX_BULLETS_TOTAL = 12
 
 
 def _trim_bullet_budget(experience: list[dict]) -> list[dict]:
     """Hold the whole CV to _MAX_BULLETS_TOTAL bullets.
 
-    The prompt asks for 8-10, but a model given room pads (a 2026-11-29
-    comparison gave one CV 12, one of them a plain duty), and the page then
+    The prompt asks for 8-12, but a model given room pads, and the page then
     cuts off its last section. The role with the most bullets is taken to be
     the one the writer judged most relevant and is trimmed last. Each trim
     drops the last bullet (the least relevant, by the prompt's ordering) of
@@ -1323,6 +1296,7 @@ def _inject_static_sections(
     *,
     user_id: str,
     jd_text: str = "",
+    omit_military: bool = False,
 ) -> dict:
     """
     Overwrite Education, Skills, and Military with the canonical values from
@@ -1374,6 +1348,10 @@ def _inject_static_sections(
     null/[] for deletions, so absence still means "the model forgot it."
     The tailoring pipeline (fresh cv_data generation, refine) calls this with
     the default `respect_deletions=False` and always gets full injection.
+
+    omit_military: the writer left the service out on purpose (an explicit
+    null, see MILITARY SERVICE in the prompt), so it is not filled back in.
+    A service listed under Experience is still removed.
     """
     def _explicitly_deleted(key: str) -> bool:
         if not respect_deletions or key not in data:
@@ -1441,7 +1419,9 @@ def _inject_static_sections(
         if military:
             exp = military[0]  # only one military entry expected
             current = data.get("military_service") or {}
-            if not current.get("role_title"):
+            if omit_military:
+                data["military_service"] = None
+            elif not current.get("role_title"):
                 data["military_service"] = {
                     "role_title": exp.get("role", ""),
                     "unit_type":  exp.get("unit") or exp.get("company", ""),
@@ -1950,13 +1930,13 @@ class TailorAgent:
                 "run POST /api/profile/research to populate"
             )
 
-        # Inject jd_structured as the primary keyword source.
+        # Inject jd_structured as the primary source for the must-haves.
         # This is the exact vocabulary the ATS scorer uses — without it the LLM
         # only sees summarised secondary fields and misses most exact-match terms.
         jd_structured_block = ""
         if job.jd_structured:
             jd_structured_block = (
-                f"\nJD_STRUCTURED (primary keyword source — use EXACT terms verbatim):\n"
+                f"\nJD_STRUCTURED (primary source for the must-haves, in the employer's words):\n"
                 f"{job.jd_structured}\n"
             )
 
@@ -1977,11 +1957,9 @@ class TailorAgent:
             f"{entity_intelligence_block}"
             f"\nWHY_CANDIDATE:\n{job.fit_brief or 'N/A'}\n"
             f"\nJOB_URL: {job.apply_url or 'N/A'}\n"
-            "\nRun the pre-generation audit (STEP 0 keyword extraction first — "
-            "PRIMARY source is JD_STRUCTURED above; extract exact terms verbatim. "
-            "Include ENTITY_INTELLIGENCE CV gap terms for relevant employers. "
-            "Then STEP 1-3 gap analysis, STEP 4 metrics, write the CV, "
-            "then self-audit keyword coverage (≥16/20 required)), and output ONLY the final JSON."
+            "\nRun the pre-generation audit (STEP 0 must-haves first, from JD_STRUCTURED "
+            "above when present; then STEP 1-3 gap analysis, STEP 4 metrics), write the "
+            "CV, run STEP 5, and output ONLY the final JSON."
         )
 
         # Prompt-size breakdown, logged every run so a latency regression can
@@ -2060,9 +2038,13 @@ class TailorAgent:
 
         # ── CV: enforce limits, inject static sections, sanitise AI tells ──────
         cv_data = result.get("cv_data", result)  # tolerate missing wrapper
+        # Only an explicit null is a decision; a missing key means it forgot.
+        omit_military = "military_service" in cv_data and cv_data["military_service"] is None
         cv_data = validate_cv_schema(cv_data, context="tailor")
         cv_data = _enforce_limits(cv_data)
-        cv_data = _inject_static_sections(cv_data, user_id=self.user_id, jd_text=job.jd_text or "")
+        cv_data = _inject_static_sections(
+            cv_data, user_id=self.user_id, jd_text=job.jd_text or "", omit_military=omit_military,
+        )
         cv_data = _drop_employed_breaks(cv_data, self.user_id)
         cv_data = _sanitize_ai_tells(cv_data)
 
@@ -2202,7 +2184,11 @@ class TailorAgent:
         refined = result.get("cv_data", result)
         refined = validate_cv_schema(refined, context="tailor.refine")
         refined = _enforce_limits(refined)
-        refined = _inject_static_sections(refined, user_id=self.user_id, jd_text=jd_context or "")
+        refined = _inject_static_sections(
+            refined, user_id=self.user_id, jd_text=jd_context or "",
+            # tailor() already filled it in or left it out; refine keeps that.
+            omit_military="military_service" in cv_data and cv_data["military_service"] is None,
+        )
         refined = _drop_employed_breaks(refined, self.user_id)
         refined = _sanitize_ai_tells(refined)
 
