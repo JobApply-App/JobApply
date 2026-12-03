@@ -639,6 +639,7 @@ CUT PASS — every bullet must earn its line:
   • Length: count the characters of every bullet. Any bullet over 110 is
     shortened now, by cutting its weakest clause; never left for later.
   • Order: experience runs from the latest role to the oldest by end date.
+  • Breaks: every profile entry with no employer is in experience, dated.
   • Military: when the profile states an officer rank (lieutenant, captain,
     major or above) or command of people, military_service has 2-3
     key_responsibilities. A one-line entry for an officer is an error.
@@ -1642,6 +1643,24 @@ def _years(text: object) -> tuple[str, ...]:
     return tuple(_YEAR.findall(str(text or "")))
 
 
+_HEBREW = re.compile(r"[\u0590-\u05FF]")
+_BREAK_REASONS_HE = (
+    ("raising children", "גידול ילדים"), ("maternity", "חופשת לידה"), ("paternity", "חופשת לידה"),
+    ("parental", "חופשת הורות"), ("sabbatical", "שנת שבתון"), ("relocation", "רילוקיישן"),
+    ("caregiv", "טיפול בבן משפחה"), ("travel", "טיול"),
+)
+
+
+def _break_label(role: str, hebrew_cv: bool) -> str:
+    """The profile's break line, in Hebrew for a Hebrew CV. The Hebrew pass
+    would translate it, but that pass is skipped whenever it changes a fact,
+    and an English line in a Hebrew CV reads as a mistake."""
+    if not hebrew_cv or _HEBREW.search(role):
+        return role
+    reason = next((he for en, he in _BREAK_REASONS_HE if en in role.lower()), "")
+    return f"הפסקה בקריירה ({reason})" if reason else "הפסקה בקריירה"
+
+
 def _drop_employed_breaks(data: dict, user_id: str) -> dict:
     """
     A CV entry that turns a career break into a job is removed.
@@ -1652,14 +1671,20 @@ def _drop_employed_breaks(data: dict, user_id: str) -> dict:
     2019-2024" with both prompts: an invented employer. A CV entry with an
     employer, on the same years as a break, and naming no employer in the
     profile, is that. Matched by years because a Hebrew CV translates the
-    names. Leaving a break out of a CV is honest; giving it an employer is not.
+    names. Giving a break an employer is not honest.
+
+    A break the CV left out is put back as a dated line with no employer: the
+    prompt asks for it, but the writer still dropped one (p11, samples
+    2026-12-03), and an unexplained 2019-2024 gap reads worse than a named
+    break. It is added in the profile's words; the Hebrew pass translates it.
     """
     experience = _resolve_profile(user_id).get("experience", [])
-    breaks = {
-        _years(e.get("period") or e.get("dates"))
-        for e in experience
+    break_entries = [
+        e for e in experience
         if not (e.get("company") or e.get("unit")) and _BREAK.search(str(e.get("role") or e.get("title") or ""))
-    } - {()}
+        and _years(e.get("period") or e.get("dates"))
+    ]
+    breaks = {_years(e.get("period") or e.get("dates")) for e in break_entries}
     if not breaks:
         return data
     employers = {_norm_company(e.get("company") or "") for e in experience} - {""}
@@ -1673,7 +1698,13 @@ def _drop_employed_breaks(data: dict, user_id: str) -> dict:
                            e.get("company"), e.get("dates"))
             continue
         kept.append(e)
-    data["experience"] = kept
+    shown = {_years(e.get("dates")) for e in kept if isinstance(e, dict)}
+    hebrew_cv = bool(_HEBREW.search(str(data.get("summary") or "")))
+    for b in break_entries:
+        if _years(b.get("period") or b.get("dates")) not in shown:
+            kept.append({"role": _break_label(str(b.get("role") or b.get("title") or ""), hebrew_cv), "company": "",
+                         "dates": b.get("period") or b.get("dates"), "bullets": []})
+    data["experience"] = _latest_first(kept)
     return data
 
 
