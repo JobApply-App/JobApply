@@ -290,9 +290,12 @@ def _e(text: str) -> str:
 
 
 def _t(text: str, limit: int) -> str:
-    """Escape and truncate to limit characters (for short display fields only).
-    Never call this on experience bullets — use _e() directly there."""
-    return _e(str(text or "")[:limit])
+    """Escape and shorten to limit characters at a word boundary (short
+    display fields only). Never call this on experience bullets — use _e()
+    directly there. A plain [:limit] cut words in half for text that skipped
+    the writer's limits, such as the Live Editor's."""
+    from backend.models.cv import clip_at_word
+    return _e(clip_at_word(text, limit))
 
 
 _YEAR_RE    = re.compile(r"(?:19|20)\d{2}")

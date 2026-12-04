@@ -224,10 +224,13 @@ def test_enforce_limits_reads_canonical_keys_and_preserves_military():
     from backend.agents.tailor import _enforce_limits
     from backend.models.cv import normalize_cv
     out = _enforce_limits(normalize_cv(
-        {"title": "x" * 80, "military": {"role": "Staff Officer", "unit": "IDF"}}
+        {"title": "Senior Customer Success Manager " * 3, "military": {"role": "Staff Officer", "unit": "IDF"}}
     ))
     assert out["military_service"]["role_title"] == "Staff Officer"
-    assert len(out["header"]["target_title"]) <= LIMITS["target_title"]
+    title = out["header"]["target_title"]
+    assert len(title) <= LIMITS["target_title"]
+    # Cut at a space: a single word longer than a limit is kept whole (2026-12-04).
+    assert title.split()[-1] in {"Senior", "Customer", "Success", "Manager"}
 
 
 def test_absent_military_normalizes_to_none_not_empty_dict():
