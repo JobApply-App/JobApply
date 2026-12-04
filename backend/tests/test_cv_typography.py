@@ -82,8 +82,9 @@ def test_sizes_stay_inside_the_caps(template_id, cv):
     sizes = [s["size"] for s in spans]
     assert min(sizes) >= 9.49, f"{template_id}: text at {min(sizes):.2f}pt"
     assert max(sizes) <= 22.01, f"{template_id}: text at {max(sizes):.2f}pt"
-    # The name may come out as one span per word, or in capitals.
-    is_name = lambda s: set(s["text"].lower().split()) <= {"test", "candidate"}
+    # The name may come out as one span per word or, letter-spaced (Espresso),
+    # one per letter, in capitals: CI's fonts split it letter by letter.
+    is_name = lambda s: set(s["text"].lower().replace(" ", "")) <= set("testcandidate")
     name = [s["size"] for s in spans if is_name(s)]
     others = [s["size"] for s in spans if not is_name(s)]
     assert name and max(others) <= 14.01, f"{template_id}: heading at {max(others):.2f}pt"
