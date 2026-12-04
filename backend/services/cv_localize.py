@@ -38,6 +38,7 @@ from typing import Optional
 logger = logging.getLogger(__name__)
 
 _MODEL = "claude-sonnet-4-6"
+_NAME_MODEL = "claude-haiku-4-5"
 
 _SYSTEM = """\
 You are a senior Israeli CV editor. You turn a finished CV (JSON) into the \
@@ -85,20 +86,27 @@ KEEP IN ENGLISH, inside the Hebrew sentence, exactly as written:
 for example "ניהול תהליכי Onboarding", "בדיקות UAT", "לקוחות B2B SaaS". This is \
 how Israeli tech writes, and it keeps the CV findable by an applicant \
 tracking system searching the posting's words.
-- Company, product, project, tool and technology names (Jira, Postman, \
-Monday.com, Salesforce, API), certifications, and acronyms.
+- Product, project, tool and technology names (Jira, Postman, \
+Monday.com, Salesforce, Priority, Excel, CRM, API), certifications, and acronyms.
 
 FIELDS
 - header.target_title: a Hebrew title; when it is an industry title that \
 Israel uses in English, keep that term inside it ("מומחה/ית הטמעה \
 טכנולוגית", "ראש צוות Customer Success").
-- experience[].role: Hebrew, same rule. experience[].company: unchanged.
+- experience[].role: Hebrew, same rule.
+- experience[].company: exactly as written. A model cannot tell a company's \
+real Hebrew name from a guess ("Zariz Deliveries" became "זריז הפצות"), and \
+a wrong employer name on a CV is worse than an English one (founder, \
+2026-12-04).
 - education[].degree: Hebrew with the degree letters ("תואר ראשון (B.A.) \
 במנהל עסקים וחדשנות דיגיטלית"). education[].institution: the institution's \
 Hebrew name when it has one ("אוניברסיטת רייכמן", "הטכניון"); a foreign \
 institution keeps its name.
-- skills.categories[].label: Hebrew. items: tools, technologies and \
-KEY_TERMS unchanged; generic skills in Hebrew.
+- skills.categories[].label: Hebrew ("Core Skills" → "כישורי ליבה"). \
+items: every generic skill in Hebrew, even when it is a KEY_TERM \
+("Customer retention" → "שימור לקוחות", "Double-entry bookkeeping" → \
+"הנהלת חשבונות כפולה"); only tool, system and technology names and \
+acronyms stay in English (Priority, Excel, CRM, SQL).
 - military_service: Hebrew role and unit as the IDF names them. When the \
 entry is national service (שירות לאומי) or civic service (שירות אזרחי), keep \
 it as that kind of service and name the role and organisation the way that \
@@ -134,6 +142,8 @@ _GENDER_RULES = {
 }
 
 _NUMBER = re.compile(r"\d+(?:[.,]\d+)*")
+_HEBREW = re.compile(r"[\u0590-\u05FF]")
+_HEBREW_NAME = re.compile(r"^[\u05D0-\u05EA\u05F3\u05F4'\- ]{2,60}$")
 
 
 def _shape(cv: dict) -> tuple:
@@ -246,3 +256,39 @@ def _scrub(data):
     if isinstance(data, dict):
         return {k: _scrub(v) for k, v in data.items()}
     return data
+
+
+async def suggest_hebrew_name(name: str, *, user_id: Optional[str] = None) -> str:
+    """
+    A suggested Hebrew spelling of an English name, for the user to confirm
+    or correct before a Hebrew CV (founder, 2026-12-04). "" when there is no
+    name, the call fails, or the answer is not a plain Hebrew name: the
+    question is then asked with an empty field.
+    """
+    from backend.services.llm_client import call_llm
+
+    name = str(name or "").strip()
+    if not name:
+        return ""
+    if _HEBREW.search(name):
+        return name if _HEBREW_NAME.match(name) else ""
+    try:
+        result = await call_llm(
+            system=(
+                "Write the person's name the way an Israeli writes it in Hebrew "
+                "letters: a Hebrew first name in its Hebrew form (Maya -> מאיה, "
+                "Orna -> אורנה), a surname by its usual Israeli spelling (Biton -> "
+                "ביטון, Dabush -> דבוש). Reply with the name only."
+            ),
+            messages=[{"role": "user", "content": name[:80]}],
+            model=_NAME_MODEL,
+            max_tokens=40,
+            temperature=0,
+            purpose="hebrew_name_suggestion",
+            user_id=user_id,
+        )
+    except Exception as exc:
+        logger.warning("[cv_localize] Hebrew name suggestion failed for user=%s: %s", user_id, exc)
+        return ""
+    suggestion = " ".join(result.text.strip().strip('"').split())
+    return suggestion if _HEBREW_NAME.match(suggestion) else ""

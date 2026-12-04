@@ -705,7 +705,7 @@ def _master_profile_verified_email(user_id: str) -> str:
         return ""
 
 
-_USER_PERSONAL_FIELDS = frozenset({"name", "phone", "location", "linkedin"})
+_USER_PERSONAL_FIELDS = frozenset({"name", "name_he", "phone", "location", "linkedin"})
 
 # Sent as the answer to an optional core question (location, LinkedIn) when
 # the user chooses not to give it. Both are recommended, not required: the
@@ -865,6 +865,7 @@ def _metrics_doc_personal(user_id: str) -> dict:
             return {}
         return {
             "name":     str(personal.get("full_name", "") or "").strip(),
+            "name_he":  str(personal.get("name_he", "") or "").strip(),
             "email":    str(personal.get("email", "") or "").strip(),
             "phone":    str(personal.get("phone", "") or "").strip(),
             "linkedin": str(personal.get("linkedin_url", "") or "").strip(),
@@ -1061,6 +1062,8 @@ def get_profile(user_id: str) -> dict:
 
     personal = {
         "name":     _first("name"),
+        # As the user wrote it in Hebrew, for Hebrew CVs (asked once).
+        "name_he":  str(onboarding_personal.get("name_he") or metrics_personal.get("name_he") or ""),
         "title":    "",
         "email":    onboarding_personal.get("email", "") or metrics_personal.get("email", "")
                     or _master_profile_verified_email(user_id) or cv_personal.get("email", ""),

@@ -369,18 +369,30 @@ export async function downloadCvPdf(
   cvData: Record<string, unknown>,
   templateId: string,
 ): Promise<void> {
-  return retryWhilePdfBusy(() => _downloadCvPdfOnce(cvData, templateId))
+  return retryWhilePdfBusy(() => _downloadCvFile('/api/resumes/export-pdf', cvData, templateId, 'CV.pdf'))
 }
 
-async function _downloadCvPdfOnce(
+/**
+ * The same CV as a Word file (one column, Arial, Hebrew set right to left).
+ * Our Hebrew PDFs extract scrambled in common parsers while a DOCX keeps its
+ * reading order (docs/research/12-cv-rulebook-review.md). Built without a
+ * browser, so it never waits in the PDF render queue.
+ */
+export async function downloadCvDocx(cvData: Record<string, unknown>): Promise<void> {
+  return _downloadCvFile('/api/resumes/export-docx', cvData, 'ats_clean', 'CV.docx')
+}
+
+async function _downloadCvFile(
+  path: string,
   cvData: Record<string, unknown>,
   templateId: string,
+  defaultName: string,
 ): Promise<void> {
   await _ensureFreshToken()
 
   let res: Response
   try {
-    res = await fetch(`${BASE}/api/resumes/export-pdf`, {
+    res = await fetch(`${BASE}${path}`, {
       method:  'POST',
       cache:   'no-store',
       headers: { 'Content-Type': 'application/json', ..._authHeaders() },
@@ -403,7 +415,7 @@ async function _downloadCvPdfOnce(
 
   const blob = await res.blob()
 
-  let filename = 'CV.pdf'
+  let filename = defaultName
   const disposition = res.headers.get('Content-Disposition')
   if (disposition) {
     // Prefer filename*= (RFC 5987, UTF-8) over the ASCII fallback.
@@ -744,6 +756,11 @@ export async function saveHome(body: { home_city: string | null; home_abroad: st
 export async function saveLanguages(languages: { language: string; level: string }[]): Promise<{ language: string; level: string }[]> {
   const res = await post<{ languages: typeof languages }, { status: string; languages: typeof languages }>('/api/profile/languages', { languages })
   return res.languages
+}
+
+/** The name as written in Hebrew, for Hebrew CVs. */
+export async function saveHebrewName(nameHe: string): Promise<void> {
+  await post<{ name_he: string }, { status: string }>('/api/profile/hebrew-name', { name_he: nameHe })
 }
 
 export async function saveHebrewForm(value: HebrewForm): Promise<void> {

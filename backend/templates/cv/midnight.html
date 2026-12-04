@@ -23,18 +23,20 @@ html, body {
 
 .header {
   flex-shrink: 0; background: #172A46; color: #fff;
-  padding: 22pt 40pt 16pt;
+  padding: 40pt 40pt 16pt;
   display: grid; grid-template-columns: 1fr auto; column-gap: 20pt; align-items: end;
 }
-.hdr-name { grid-column: 1; font-size: 32pt; font-weight: 800; line-height: 1.05; letter-spacing: -0.01em; }
+.hdr-name { grid-column: 1; font-size: 20pt; font-weight: 800; line-height: 1.05; letter-spacing: -0.01em; }
 .hdr-title {
   grid-column: 1; margin-top: 5pt; color: #AFC6F2;
-  font-size: 10.5pt; font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em;
+  font-size: 12pt; font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em;
 }
 .hdr-contact { grid-column: 2; grid-row: 1 / span 2; text-align: end; color: #DCE6F7; font-size: 9.5pt; line-height: 1.6; }
-.contact-line { display: block; unicode-bidi: plaintext; }
+.contact-line { display: block; unicode-bidi: plaintext; text-align: right; }
+/* Every line on the same side, whatever its own direction (founder, 2026-12-04). */
+[dir="rtl"] .contact-line { text-align: left; }
 
-.body { flex: 1; min-height: 0; padding: 14pt 40pt 24pt; display: flex; flex-direction: column; }
+.body { flex: 1; min-height: 0; padding: 14pt 40pt 36pt; display: flex; flex-direction: column; }
 .main-sec, .side-sec { flex-shrink: 0; margin-top: 10pt; }
 .body > :first-child { margin-top: 0; }
 
@@ -51,7 +53,7 @@ html, body {
 .entry-hdr { display: flex; justify-content: space-between; align-items: baseline; gap: 12pt; }
 .entry-meta { flex: 1; min-width: 0; }
 .entry-role { display: inline; font-size: 11pt; font-weight: 700; color: #172A46; }
-.entry-company { display: inline; margin-inline-start: 6pt; padding-inline-start: 6pt; border-inline-start: 1pt solid currentColor; color: #3346B0; font-weight: 500; }
+.entry-company { display: inline;  color: #3346B0; font-weight: 500; }
 .entry-dates { flex-shrink: 0; white-space: nowrap; font-variant-numeric: tabular-nums; color: #3D4552; font-weight: 500; font-size: 9.5pt; }
 .bullets { margin-top: 2pt; padding-inline-start: 13pt; }
 .bullets li { margin-top: 1pt; }
@@ -60,7 +62,7 @@ html, body {
 .edu-entry { margin-top: 6pt; }
 .sec-title + .edu-entry { margin-top: 0; }
 .edu-degree { display: inline; font-size: 11pt; font-weight: 700; color: #172A46; }
-.edu-institution { display: inline; margin-inline-start: 6pt; padding-inline-start: 6pt; border-inline-start: 1pt solid currentColor; color: #3346B0; font-weight: 500; }
+.edu-institution { display: inline;  color: #3346B0; font-weight: 500; }
 /* Title and company sit on one line; each keeps its own text direction so
    a Hebrew title ending in English ("מנהל/ת Product") does not run into an
    English company name with the separator landing inside the title. */
@@ -68,7 +70,7 @@ html, body {
 .edu-honors, .edu-coursework { display: block; font-size: 9.5pt; color: #4A5058; }
 
 .skill-cat + .skill-cat { margin-top: 4pt; }
-.skill-cat-label { display: block; font-size: 9pt; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: #172A46; }
+.skill-cat-label { display: block; font-size: 9.5pt; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: #172A46; }
 .skill-items { display: block; }
 .lang-row { display: inline-block; margin-inline-end: 16pt; }
 .lang-name { font-weight: 700; }
@@ -79,6 +81,17 @@ html, body {
 [dir="rtl"] .hdr-title, [dir="rtl"] .sec-title, [dir="rtl"] .skill-cat-label { text-transform: none; letter-spacing: 0; }
 [dir="rtl"] .sec-title { font-size: 12pt; }
 [dir="rtl"] .skill-cat-label { font-size: 10pt; }
+/* A company or institution name moves to the next line whole rather than
+   breaking inside (rule ג15: an ATS reads the full name); a name longer than
+   the whole line still wraps. */
+.entry-company, .edu-institution { display: inline-block; max-width: 100%; }
+
+/* The bar between role and company sits at the end of the role, so a company
+   that moves to the next line starts the line, never after a bar (founder,
+   2026-12-04). No bar when there is no company. */
+.entry-role:has(+ .entry-company:not(:empty)), .edu-degree:has(+ .edu-institution:not(:empty)) {
+  margin-inline-end: 6pt; padding-inline-end: 6pt; border-inline-end: 1pt solid currentColor;
+}
 </style>
 </head>
 <body>

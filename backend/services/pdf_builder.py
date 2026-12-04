@@ -129,31 +129,101 @@ def _resolve_template(template_id: str | None) -> Path:
     return TEMPLATE_PATH
 
 
-# Shrink-to-fit, shared by every cv/*.html template through {{fit_script}}.
-# Scales .body down as a whole when the content is taller than the space
-# left under the header. .body does not clip (min-height:0, overflow
-# visible) so the scaled content is drawn whole; .page clips at A4.
-# Below MIN_SCALE (10pt body text would drop under 8.5pt) it stops shrinking
-# and the bottom is cut off; data-fit-clipped records that so build_pdf
-# can log it instead of failing silently. 0.9 cut off a real 5-role CV in
-# production on 2026-11-29; a slightly smaller page beats a missing bottom.
+# Size-to-fit, shared by every cv/*.html template through {{fit_script}}.
+# Founder's rule of 2026-12-04, from the CV rulebook (rules ג8, ג9):
+#  - Body text is 10pt to 11pt, never outside that range.
+#  - Header and body scale by one factor, so the ratio between body text,
+#    headings, dates and the name never changes. No heading passes 14pt and
+#    the name never passes 22pt; the templates' own sizes keep dates at 9.5pt
+#    or more.
+#  - Space left after the 11pt cap is taken up by line height, then section
+#    spacing, both capped, never by bigger text.
+#  - A CV too long for 10pt loses the last (least relevant) bullet of its
+#    oldest role, down to one bullet a role, then the service bullets. Only
+#    when that is not enough does the text shrink below 10pt (to 8.5pt at
+#    most) rather than cut off a whole section; data-fit-clipped records a
+#    bottom that is still cut off.
+# Runs after the web fonts load, since every measurement depends on them;
+# build_pdf waits for data-fit-scale.
 _FIT_SCRIPT = """(function () {
-  var MIN_SCALE = 0.85;
+function fit() {
+  var BODY_MAX_PT = 11, HEAD_MAX_PT = 14, NAME_MAX_PT = 22, FALLBACK_MIN = 0.85;
+  var LH_STEP = 0.02, LH_MAX_ADD = 0.14, GAP_STEP_PX = 1, GAP_MAX_ADD_PX = 8;
   var root = document.documentElement;
   var body = document.querySelector('.body');
-  if (!body) return;
-  var available = body.clientHeight, needed = body.scrollHeight, scale = 1;
-  if (available > 0 && needed > available) {
-    scale = Math.max(MIN_SCALE, available / needed);
+  if (!body) { root.setAttribute('data-fit-scale', '1'); return; }
+  var pt = function (el) { return parseFloat(getComputedStyle(el).fontSize) * 0.75; };
+  var hdr = [].slice.call(document.querySelectorAll('.hdr-name, .hdr-title, .hdr-contact, .header .side-contact'));
+  var secs = [].slice.call(body.querySelectorAll('.main-sec, .side-sec'));
+  var secBase = secs.map(function (el) { return parseFloat(getComputedStyle(el).marginTop) || 0; });
+  var baseLh = parseFloat(getComputedStyle(body).lineHeight) / parseFloat(getComputedStyle(body).fontSize) || 1.36;
+
+  // The largest factor that keeps every cap: body 11pt, headings 14pt, name 22pt.
+  var bodyPt = pt(body), headPt = 0, namePt = 0;
+  [].slice.call(body.querySelectorAll('*')).concat(hdr).forEach(function (el) {
+    if (el.classList.contains('hdr-name')) namePt = Math.max(namePt, pt(el));
+    else headPt = Math.max(headPt, pt(el));
+  });
+  var lo = 10 / bodyPt;
+  var hi = Math.max(lo, Math.min(BODY_MAX_PT / bodyPt, HEAD_MAX_PT / (headPt || 1), NAME_MAX_PT / (namePt || 1)));
+
+  var state = { s: 1, lh: 0, gap: 0 };
+  function apply(s, lh, gap) {
+    state = { s: s, lh: lh, gap: gap };
+    hdr.forEach(function (el) { el.style.zoom = s; });
+    body.style.lineHeight = lh ? String(baseLh + lh) : '';
+    secs.forEach(function (el, i) { if (el.previousElementSibling) el.style.marginTop = (secBase[i] + gap) + 'px'; });
+    // The space under the header, measured with the body in its own box.
+    body.style.transform = ''; body.style.width = ''; body.style.flex = ''; body.style.height = '';
+    var available = body.clientHeight;
     body.style.transformOrigin = root.dir === 'rtl' ? 'top right' : 'top left';
-    body.style.transform = 'scale(' + scale + ')';
-    body.style.width = (100 / scale) + '%';
+    body.style.transform = 'scale(' + s + ')';
+    body.style.width = (100 / s) + '%';
     // Grow the box to the content so a panel background (Mint) covers it all.
-    body.style.flex = 'none';
+    body.style.flex = 'none'; body.style.height = 'auto';
+    var needed = body.scrollHeight;
     body.style.height = needed + 'px';
+    return needed * s <= available + 1;
   }
-  root.setAttribute('data-fit-scale', scale.toFixed(3));
-  root.setAttribute('data-fit-clipped', needed * scale > available + 1 ? '1' : '0');
+  // Largest factor in [a, b] that fits, or a when none does.
+  function largest(a, b) {
+    if (apply(b, 0, 0)) return b;
+    for (var i = 0; i < 12; i++) { var m = (a + b) / 2; if (apply(m, 0, 0)) a = m; else b = m; }
+    return a;
+  }
+  function cutOne() {
+    var exp = [].slice.call(body.querySelectorAll('ul.bullets[data-cut="exp"]'));
+    for (var i = exp.length - 1; i >= 0; i--) {
+      if (exp[i].children.length > 1) { exp[i].lastElementChild.remove(); return true; }
+    }
+    var mil = [].slice.call(body.querySelectorAll('ul.bullets[data-cut="mil"]'));
+    for (var j = mil.length - 1; j >= 0; j--) {
+      if (mil[j].children.length) { mil[j].lastElementChild.remove(); return true; }
+    }
+    return false;
+  }
+
+  var cut = 0, fits;
+  if (apply(lo, 0, 0)) {
+    var s = largest(lo, hi);
+    apply(s, 0, 0);
+    if (s >= hi - 0.001) {
+      var lh = 0, gap = 0;
+      while (lh + LH_STEP <= LH_MAX_ADD + 1e-9 && apply(s, lh + LH_STEP, 0)) lh += LH_STEP;
+      while (gap + GAP_STEP_PX <= GAP_MAX_ADD_PX && apply(s, lh, gap + GAP_STEP_PX)) gap += GAP_STEP_PX;
+      apply(s, lh, gap);
+    }
+    fits = true;
+  } else {
+    while (!(fits = apply(lo, 0, 0)) && cutOne()) cut++;
+    if (!fits) fits = apply(largest(lo * FALLBACK_MIN, lo), 0, 0);
+  }
+  root.setAttribute('data-fit-cut', String(cut));
+  root.setAttribute('data-fit-scale', state.s.toFixed(3));
+  root.setAttribute('data-fit-body-pt', (bodyPt * state.s).toFixed(2));
+  root.setAttribute('data-fit-clipped', fits ? '0' : '1');
+}
+(document.fonts && document.fonts.ready ? document.fonts.ready : Promise.resolve()).then(fit, fit);
 })();"""
 
 # ── Contact data — sourced exclusively from the caller's own profile, never
@@ -166,6 +236,8 @@ def _load_contact(user_id: str) -> dict:
     p = get_profile(user_id).get("personal", {})
     return {
         "name":     p.get("name",     ""),
+        # The name as written in Hebrew, for a Hebrew CV (founder, 2026-12-04).
+        "name_he":  p.get("name_he",  ""),
         "email":    p.get("email",    ""),
         "phone":    p.get("phone",    ""),
         "linkedin": p.get("linkedin", ""),
@@ -174,6 +246,40 @@ def _load_contact(user_id: str) -> dict:
 
 # Contact field names — strip these from LLM output before injection
 _CONTACT_KEYS = frozenset({"name", "email", "phone", "linkedin", "location"})
+
+
+def localize_contact(contact: dict, locale: str) -> dict:
+    """The contact block in the CV's language. A Hebrew CV shows the name as
+    the user wrote it in Hebrew and an Israeli city in Hebrew ("Beer Sheva,
+    Israel" -> "באר שבע, ישראל"); the profile stores both in English
+    (founder, 2026-12-04: English pieces made a Hebrew CV read left to right).
+    Anything with no Hebrew form stays as written."""
+    if locale != "he":
+        return contact
+    from backend.services.israel_cities import hebrew_location
+    out = dict(contact)
+    name_he = str(contact.get("name_he") or "").strip()
+    if name_he:
+        out["name"] = name_he
+    location = hebrew_location(str(contact.get("location") or ""))
+    if location:
+        out["location"] = location
+    return out
+
+
+# A skill-group label the writer left in English on a Hebrew CV.
+_HE_SKILL_LABELS = {
+    "core skills": "כישורי ליבה", "skills": "כישורים", "key skills": "כישורי ליבה",
+    "tools": "כלים", "technical skills": "כישורים טכניים", "technologies": "טכנולוגיות",
+    "soft skills": "כישורים בין-אישיים", "professional skills": "כישורים מקצועיים",
+    "systems": "מערכות", "software": "תוכנות",
+}
+
+
+def skill_label(label: str, locale: str) -> str:
+    if locale == "he":
+        return _HE_SKILL_LABELS.get(str(label or "").strip().lower(), label)
+    return label
 
 
 # ── Low-level helpers ─────────────────────────────────────────────────────────
@@ -193,7 +299,7 @@ _YEAR_RE    = re.compile(r"(?:19|20)\d{2}")
 _PRESENT_RE = re.compile(r"present|current|ongoing|\bnow\b", re.IGNORECASE)
 
 
-def _format_year_range(raw: str) -> str:
+def _format_year_range(raw: str, present: str = "Present") -> str:
     """Reduce any date-range string to strict 'YYYY - YYYY' (or 'YYYY').
 
     Source data is inconsistent ("Late 2024 - Early 2025", "2025 - Feb 2026",
@@ -201,17 +307,17 @@ def _format_year_range(raw: str) -> str:
     variant, this extracts 4-digit years only and discards everything else
     (months, days, "Late"/"Early", dashes of any kind). An open-ended range
     ("... - Present") keeps the literal "Present" as the end marker instead
-    of inventing an end year.
+    of inventing an end year; a Hebrew CV passes "היום".
     """
     text = str(raw or "")
     years = _YEAR_RE.findall(text)
     is_open_ended = bool(_PRESENT_RE.search(text))
 
     if not years:
-        return "Present" if is_open_ended else ""
+        return present if is_open_ended else ""
 
     start = years[0]
-    end   = "Present" if is_open_ended else (years[-1] if len(years) > 1 else start)
+    end   = present if is_open_ended else (years[-1] if len(years) > 1 else start)
 
     return start if start == end else f"{start} - {end}"
 
@@ -247,7 +353,7 @@ _LABELS: dict[str, dict[str, str]] = {
         "experience": "Experience", "education": "Education", "skills": "Skills",
         "languages": "Languages", "military": "Military Service",
         "national_service": "National Service", "civic_service": "Civic Service",
-        "volunteering": "Volunteering", "relevant": "Relevant:",
+        "volunteering": "Volunteering", "relevant": "Relevant:", "present": "Present",
     },
     "he": {
         # "תקציר" is the heading Israeli CV sites use (Nayeret, Custro, Wizlu;
@@ -257,7 +363,7 @@ _LABELS: dict[str, dict[str, str]] = {
         "experience": "ניסיון תעסוקתי", "education": "השכלה", "skills": "כישורים",
         "languages": "שפות", "military": "שירות צבאי",
         "national_service": "שירות לאומי", "civic_service": "שירות אזרחי",
-        "volunteering": "התנדבות", "relevant": "קורסים רלוונטיים:",
+        "volunteering": "התנדבות", "relevant": "קורסים רלוונטיים:", "present": "היום",
     },
 }
 _RTL_LOCALES = {"he"}
@@ -307,12 +413,15 @@ def _labels(locale: str) -> dict[str, str]:
 
 # ── Section HTML builders ─────────────────────────────────────────────────────
 
-def _build_experience(entries: list[dict]) -> str:
+def _build_experience(entries: list[dict], L: dict | None = None) -> str:
+    from backend.models.cv import LIMITS
+
+    present = (L or _LABELS["en"])["present"]
     parts: list[str] = []
     for exp in entries[:5]:
-        role    = _t(exp.get("role",    ""), 45)
+        role    = _t(exp.get("role",    ""), LIMITS["exp_role"])
         company = _t(exp.get("company", ""), 35)
-        dates   = _t(_format_year_range(exp.get("dates", "")), 22)
+        dates   = _t(_format_year_range(exp.get("dates", ""), present), 22)
         bullets_html = "".join(
             f"<li>{_e(str(b or ''))}</li>"
             for b in (exp.get("bullets") or [])[:6]
@@ -326,7 +435,7 @@ def _build_experience(entries: list[dict]) -> str:
             f'    </div>'
             f'    <span class="entry-dates">{dates}</span>'
             f'  </div>'
-            f'  <ul class="bullets">{bullets_html}</ul>'
+            f'  <ul class="bullets" data-cut="exp">{bullets_html}</ul>'
             f'</div>'
         )
     return "\n".join(parts)
@@ -339,7 +448,7 @@ def _build_education(entries: list[dict], L: dict | None = None) -> str:
     for edu in entries[:3]:
         degree      = _t(edu.get("degree",      ""), 60)
         institution = _t(edu.get("institution", ""), LIMITS["edu_inst"])
-        dates       = _t(_format_year_range(edu.get("dates", "")), 20)
+        dates       = _t(_format_year_range(edu.get("dates", ""), (L or _LABELS["en"])["present"]), 20)
         honors      = _t(edu.get("honors",      ""), 60)
         coursework  = _t(edu.get("coursework",  ""), 80)
 
@@ -374,7 +483,7 @@ def _build_education(entries: list[dict], L: dict | None = None) -> str:
 _SKILLS_ITEMS_PER_CATEGORY_CAP = 20
 
 
-def _build_skills(skills_data: dict, L: dict | None = None) -> str:
+def _build_skills(skills_data: dict, L: dict | None = None, locale: str = "en") -> str:
     """
     Render skills as plain inline text.  Delimiters are written directly into
     the HTML (not via CSS ::after) so they survive PDF rendering and never
@@ -387,7 +496,7 @@ def _build_skills(skills_data: dict, L: dict | None = None) -> str:
         return ""
     cats_html = []
     for cat in categories[:4]:
-        label = _t(cat.get("label", ""), LIMITS["skill_label"])
+        label = _t(skill_label(cat.get("label", ""), locale), LIMITS["skill_label"])
         items = [_t(s, LIMITS["skill_item"]) for s in (cat.get("items") or [])[:_SKILLS_ITEMS_PER_CATEGORY_CAP] if s]
         if not items:
             continue
@@ -480,13 +589,15 @@ def _build_military_main(mil: dict | None, L: dict | None = None) -> str:
     """
     if not mil or not mil.get("role_title"):
         return ""
+    from backend.models.cv import LIMITS
+
     L = L or _LABELS["en"]
-    role  = _t(mil.get("role_title", ""), 45)
+    role  = _t(mil.get("role_title", ""), LIMITS["mil_role"])
     unit  = _t(mil.get("unit_type",  ""), 60)
-    dates = _t(_format_year_range(mil.get("dates", "")), 20)
+    dates = _t(_format_year_range(mil.get("dates", ""), L["present"]), 20)
     responsibilities = [str(r).strip() for r in (mil.get("key_responsibilities") or []) if str(r).strip()]
     resp_html = (
-        f'<ul class="bullets">{"".join(f"<li>{_e(r)}</li>" for r in responsibilities[:3])}</ul>'
+        f'<ul class="bullets" data-cut="mil">{"".join(f"<li>{_e(r)}</li>" for r in responsibilities[:3])}</ul>'
         if responsibilities else ""
     )
     return (
@@ -548,6 +659,8 @@ def _flatten(cv_data: dict, user_id: str, contact: dict | None = None,
     #   injects them raw so that a missing value leaves NO DOM node at all.
     if contact is None:
         contact = _load_contact(user_id)
+    locale = cv_locale if cv_locale in _LABELS else detect_cv_locale(clean)
+    contact = localize_contact(contact, locale)
     flat["name"]          = _e(contact.get("name",     ""))
     flat["email"]         = _e(contact.get("email",    ""))
     flat["linkedin"]      = _e(contact.get("linkedin", ""))
@@ -559,16 +672,15 @@ def _flatten(cv_data: dict, user_id: str, contact: dict | None = None,
     flat["summary"] = _t(clean.get("summary", ""), 500)
 
     # ── Language: page direction and section headings ────────────────────────
-    locale = cv_locale if cv_locale in _LABELS else detect_cv_locale(clean)
     L = _labels(locale)
     flat["lang"] = locale
     flat["dir"]  = "rtl" if locale in _RTL_LOCALES else "ltr"
     for key in ("summary", "summary_short", "experience", "education"):
         flat[f"sec_{key}"] = L[key]
 
-    flat["experience_blocks"]    = _build_experience(clean.get("experience", []))
+    flat["experience_blocks"]    = _build_experience(clean.get("experience", []), L)
     flat["education_blocks"]     = _build_education(clean.get("education",  []), L)
-    flat["skills_section"]       = _build_skills(clean.get("skills", {}), L)
+    flat["skills_section"]       = _build_skills(clean.get("skills", {}), L, locale)
     flat["languages_section"]    = _build_languages(clean.get("languages", []), L, locale)
     # Where service goes follows how much the CV says about it (founder
     # decision 2026-11-12): with lines of its own it reads as experience and
@@ -662,7 +774,12 @@ async def build_pdf(cv_data: dict, output_path: str | Path | None = None,
 
     from backend.services.chromium_slot import chromium_slot
 
-    contact  = _load_contact(user_id)
+    # Localized here too, so the text-layer check looks for the name the
+    # page actually prints (the Hebrew one on a Hebrew CV).
+    from backend.models.cv import normalize_cv
+    locale   = cv_locale if cv_locale in _LABELS else detect_cv_locale(
+        {k: v for k, v in normalize_cv(cv_data, context="pdf_builder").items() if k not in _CONTACT_KEYS})
+    contact  = localize_contact(_load_contact(user_id), locale)
     html_str = render_html(cv_data, template_id=template_id, user_id=user_id, contact=contact,
                            cv_locale=cv_locale)
 
@@ -685,10 +802,21 @@ async def build_pdf(cv_data: dict, output_path: str | Path | None = None,
             raise
         page    = await browser.new_page()
         await page.set_content(html_str, wait_until="networkidle")
+        # The fit script runs once the web fonts have loaded.
+        await page.wait_for_function("document.documentElement.hasAttribute('data-fit-scale')",
+                                     timeout=10_000)
         fit = await page.evaluate(
-            "() => [document.documentElement.getAttribute('data-fit-scale'),"
-            " document.documentElement.getAttribute('data-fit-clipped')]"
+            "() => ['data-fit-scale', 'data-fit-clipped', 'data-fit-cut', 'data-fit-body-pt']"
+            ".map(a => document.documentElement.getAttribute(a))"
         )
+        logger.debug("[pdf_builder] fit: template=%s scale=%s body=%spt cut=%s clipped=%s",
+                     template_id, fit[0], fit[3], fit[2], fit[1])
+        if fit[2] and fit[2] != "0":
+            logger.info("[pdf_builder] CV too long for 10pt text: %s bullet(s) of the oldest roles left out "
+                        "of the PDF: template=%s", fit[2], template_id)
+        if fit[3] and float(fit[3]) < 9.99:
+            logger.warning("[pdf_builder] CV body text below 10pt (%spt) after cutting every bullet it could: "
+                           "template=%s", fit[3], template_id)
         if fit[1] == "1":
             logger.warning("[pdf_builder] CV content cut off at the page bottom: template=%s scale=%s",
                            template_id, fit[0])

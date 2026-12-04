@@ -163,6 +163,22 @@ async def update_personal(
     return {"status": "ok", "field": req.field}
 
 
+# ── POST /api/profile/hebrew-name ─────────────────────────────────────────────
+
+class HebrewNameRequest(BaseModel):
+    name_he: str = Field(min_length=1, max_length=60)
+
+
+@router.post("/hebrew-name")
+async def update_hebrew_name(req: HebrewNameRequest, user: CurrentUser = Depends(get_current_user)):
+    """The name as written in Hebrew, shown on Hebrew CVs (founder, 2026-12-04).
+    Saved where the pre-CV question saves it and get_profile() reads it first."""
+    from backend.services.user_profile import save_user_personal_field
+    if not save_user_personal_field(user.user_id, "name_he", req.name_he):
+        raise HTTPException(status_code=422, detail="Name is empty.")
+    return {"status": "ok", "name_he": req.name_he.strip()}
+
+
 # ── POST /api/profile/languages ───────────────────────────────────────────────
 
 class LanguageItem(BaseModel):

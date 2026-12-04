@@ -19,7 +19,7 @@ export interface ProfileExperience {
 }
 
 export interface ProfileView {
-  personal:   { name: string; email: string; phone: string; linkedin: string; location: string }
+  personal:   { name: string; name_he?: string; email: string; phone: string; linkedin: string; location: string }
   summary:    string
   education:  { degree: string; school: string; period: string; status: string }[]
   experience: ProfileExperience[]   // most recent first

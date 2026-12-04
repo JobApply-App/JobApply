@@ -17,11 +17,11 @@ html, body {
   font-family: "Arimo", Arial, "Helvetica Neue", Helvetica, sans-serif; font-size: 10pt; line-height: 1.36;
   color: #000; -webkit-print-color-adjust: exact; print-color-adjust: exact;
 }
-.page { width: 210mm; height: 297mm; overflow: hidden; display: flex; flex-direction: column; padding: 32pt 40pt 24pt; }
+.page { width: 210mm; height: 297mm; overflow: hidden; display: flex; flex-direction: column; padding: 40pt 40pt 36pt; }
 
 .header { flex-shrink: 0; margin-bottom: 12pt; }
-.hdr-name { font-size: 22pt; font-weight: 700; line-height: 1.1; }
-.hdr-title { margin-top: 3pt; font-size: 12pt; }
+.hdr-name { font-size: 20pt; font-weight: 700; line-height: 1.1; }
+.hdr-title { margin-top: 3pt; font-size: 12.5pt; }
 .hdr-contact { margin-top: 5pt; font-size: 10pt; }
 .contact-line { display: inline; unicode-bidi: plaintext; }
 .contact-line:empty { display: none; }
@@ -45,7 +45,7 @@ html, body {
 .entry-hdr { display: flex; justify-content: space-between; align-items: baseline; gap: 12pt; }
 .entry-meta { flex: 1; min-width: 0; }
 .entry-role { display: inline; font-size: 11pt; font-weight: 700; }
-.entry-company { display: inline; margin-inline-start: 6pt; padding-inline-start: 6pt; border-inline-start: 1pt solid currentColor; }
+.entry-company { display: inline;  }
 .entry-dates { flex-shrink: 0; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .bullets { margin-top: 2pt; padding-inline-start: 13pt; }
 .bullets li { margin-top: 1pt; }
@@ -53,7 +53,7 @@ html, body {
 .edu-entry { margin-top: 6pt; }
 .sec-title + .edu-entry { margin-top: 0; }
 .edu-degree { display: inline; font-size: 11pt; font-weight: 700; }
-.edu-institution { display: inline; margin-inline-start: 6pt; padding-inline-start: 6pt; border-inline-start: 1pt solid currentColor; }
+.edu-institution { display: inline;  }
 /* Title and company sit on one line; each keeps its own text direction so
    a Hebrew title ending in English ("מנהל/ת Product") does not run into an
    English company name with the separator landing inside the title. */
@@ -69,6 +69,17 @@ html, body {
 .vol-text { line-height: 1.42; }
 
 [dir="rtl"] .sec-title { text-transform: none; letter-spacing: 0; font-size: 11.5pt; }
+/* A company or institution name moves to the next line whole rather than
+   breaking inside (rule ג15: an ATS reads the full name); a name longer than
+   the whole line still wraps. */
+.entry-company, .edu-institution { display: inline-block; max-width: 100%; }
+
+/* The bar between role and company sits at the end of the role, so a company
+   that moves to the next line starts the line, never after a bar (founder,
+   2026-12-04). No bar when there is no company. */
+.entry-role:has(+ .entry-company:not(:empty)), .edu-degree:has(+ .edu-institution:not(:empty)) {
+  margin-inline-end: 6pt; padding-inline-end: 6pt; border-inline-end: 1pt solid currentColor;
+}
 </style>
 </head>
 <body>

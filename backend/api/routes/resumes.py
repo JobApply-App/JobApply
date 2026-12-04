@@ -1494,7 +1494,7 @@ async def render_pdf(req: RenderPdfRequest, user: CurrentUser = Depends(get_curr
     return {"pdf_b64": base64.b64encode(pdf_bytes).decode()}
 
 
-def _cv_filename(user_id: str) -> tuple[str, str]:
+def _cv_filename(user_id: str, ext: str = "pdf") -> tuple[str, str]:
     """
     Build the download filename, returning (ascii_fallback, utf8_original).
 
@@ -1514,9 +1514,9 @@ def _cv_filename(user_id: str) -> tuple[str, str]:
         name = ""
 
     safe = re.sub(r"[^A-Za-z0-9]+", "_", name).strip("_")
-    ascii_name = f"{safe}_CV.pdf" if safe else "CV.pdf"
+    ascii_name = f"{safe}_CV.{ext}" if safe else f"CV.{ext}"
 
-    utf8_source = f"{name} CV.pdf" if name else "CV.pdf"
+    utf8_source = f"{name} CV.{ext}" if name else f"CV.{ext}"
     return ascii_name, quote(utf8_source, safe="")
 
 
@@ -1551,6 +1551,30 @@ async def export_pdf(req: RenderPdfRequest, user: CurrentUser = Depends(get_curr
             "Content-Length": str(len(pdf_bytes)),
             # The document is per-user and regenerated on every edit; a cached
             # copy would hand someone last week's CV after they changed it.
+            "Cache-Control": "no-store",
+        },
+    )
+
+
+@router.post("/export-docx")
+async def export_docx(req: RenderPdfRequest, user: CurrentUser = Depends(get_current_user)):
+    """
+    The same CV as a Word file, for application forms that read Hebrew badly
+    from our PDFs (docs/research/12-cv-rulebook-review.md). One plain column
+    whatever design the PDF uses; template_id is accepted and ignored.
+    Built in Python, no Chromium, so it needs no PDF slot.
+    """
+    from backend.services.docx_builder import build_docx
+
+    docx_bytes = build_docx(req.cv_data, user_id=user.user_id)
+    ascii_name, utf8_name = _cv_filename(user.user_id, "docx")
+    logger.info("[resumes/export-docx] streaming %d bytes as %r", len(docx_bytes), ascii_name)
+    return Response(
+        content=docx_bytes,
+        media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        headers={
+            "Content-Disposition": f"attachment; filename=\"{ascii_name}\"; filename*=UTF-8''{utf8_name}",
+            "Content-Length": str(len(docx_bytes)),
             "Cache-Control": "no-store",
         },
     )

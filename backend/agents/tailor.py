@@ -59,7 +59,7 @@ _LLM_MAX_RETRIES = 1
 _LIM = {
     "title":         58,
     "summary":      500,
-    "exp_role":      45,
+    "exp_role":      60,
     "exp_company":   35,
     "exp_dates":     22,
     "exp_bullet":   110,   # one printed line holds ~100 chars in 5 of 6 templates (Sage ~70); real hired CVs average ~90 (research 06 §33)
@@ -68,7 +68,7 @@ _LIM = {
     "edu_dates":     20,
     "edu_honors":    60,
     "edu_course":    80,
-    "mil_role":      45,
+    "mil_role":      60,
     "mil_unit":      60,   # raised from 40 — "IDF Telecommunication Corps — Hoshen Unit" is 41 chars
     "mil_dates":     20,
     "skill_label":   40,   # mirrors backend/models/cv.py LIMITS
@@ -947,6 +947,9 @@ _DANGLING = frozenset({
 })
 
 
+_TRAILING_JOINER = re.compile(r"(?:\s*(?:&|\band|\bor))+\s*$", re.IGNORECASE)
+
+
 def _clip_word(val: object, limit: int) -> str:
     text = str(val or "")
     if len(text) <= limit:
@@ -1152,7 +1155,10 @@ def _enforce_limits(data: dict) -> dict:
     clamped_cats = []
     for cat in (skills.get("categories") or [])[:4]:
         label = _clip_word(cat.get("label"), _LIM["skill_label"])
-        label = label.rstrip("& ").rstrip("and ").rstrip("or ").strip()
+        # Whole trailing words only. rstrip("and ") strips the LETTERS a, n,
+        # d: "Domain & Product Collaboration" printed as "...Collaborati" (Ron's
+        # CVs, 2026-12-04).
+        label = _TRAILING_JOINER.sub("", label).strip()
         clamped_cats.append({
             "label": label,
             "items": [
@@ -1798,6 +1804,15 @@ _CORE_QUESTIONS = {
         "question": "What is your full name as it should appear on your CV?",
         "context":  "The first line of the CV header.",
     },
+    # Hebrew CVs only: the profile stores the name in English, and an English
+    # name at the top of a Hebrew CV reads left to right (founder,
+    # 2026-12-04). The question comes with a suggested spelling to confirm.
+    "name_he": {
+        "id":       "core_name_he",
+        "question": "How is your name written in Hebrew?",
+        "context":  "The first line of a Hebrew CV. Asked once, saved to your profile.",
+        "locales":  ("he",),
+    },
     "phone": {
         "id":       "core_phone",
         "question": "What is your phone number?",
@@ -1902,7 +1917,7 @@ def _output_language_directive(cv_locale: str) -> str:
     )
 
 
-def _core_profile_gaps(user_id: str) -> list[dict]:
+def _core_profile_gaps(user_id: str, cv_locale: str = "en") -> list[dict]:
     """
     Return missing_data requests for any essential personal fields that are
     still empty for user_id.  Runs before the LLM so we never waste a
@@ -1917,6 +1932,8 @@ def _core_profile_gaps(user_id: str) -> list[dict]:
     personal = profile.get("personal", {}) or {}
     gaps: list[dict] = []
     for field, spec in _CORE_QUESTIONS.items():
+        if "locales" in spec and cv_locale not in spec["locales"]:
+            continue
         if field == "languages":
             # A profile list, not a personal field (founder, 2026-12-03:
             # every CV shows the candidate's languages and level).
@@ -1928,6 +1945,19 @@ def _core_profile_gaps(user_id: str) -> list[dict]:
         if not str(personal.get(field) or "").strip():
             gaps.append(spec)
     return gaps
+
+
+async def _with_name_suggestion(gaps: list[dict], user_id: str) -> list[dict]:
+    """Attach a suggested Hebrew spelling to the core_name_he question, for
+    the user to confirm or correct. Without one the field is simply empty."""
+    if not any(g["id"] == "core_name_he" for g in gaps):
+        return gaps
+    from backend.services.cv_localize import suggest_hebrew_name
+    name = str((_resolve_profile(user_id).get("personal") or {}).get("name") or "")
+    suggestion = await suggest_hebrew_name(name, user_id=user_id)
+    if not suggestion:
+        return gaps
+    return [{**g, "suggestion": suggestion} if g["id"] == "core_name_he" else g for g in gaps]
 
 
 async def _localize_hebrew(cv_data: dict, jd_text: str, user_id: str, gender: Optional[str]) -> dict:
@@ -1986,8 +2016,9 @@ class TailorAgent:
         # These answers are saved directly to USER_PROFILE by the route layer
         # (not to supplemental_answers.json) so they populate the CV header
         # automatically on every future generation.
-        core_gaps = _core_profile_gaps(self.user_id)
+        core_gaps = _core_profile_gaps(self.user_id, cv_locale)
         if core_gaps:
+            core_gaps = await _with_name_suggestion(core_gaps, self.user_id)
             logger.info(
                 "TailorAgent -> core_profile missing_data  user=%s  field(s): %s",
                 self.user_id, [g["id"] for g in core_gaps],
