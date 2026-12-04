@@ -163,6 +163,34 @@ async def update_personal(
     return {"status": "ok", "field": req.field}
 
 
+# ── POST /api/profile/languages ───────────────────────────────────────────────
+
+class LanguageItem(BaseModel):
+    language: str = Field(max_length=40)
+    level:    str = Field(max_length=40)
+
+
+class LanguagesRequest(BaseModel):
+    languages: List[LanguageItem] = Field(min_length=1, max_length=5)
+
+
+@router.post("/languages")
+async def update_languages(
+    req:  LanguagesRequest,
+    user: CurrentUser = Depends(get_current_user),
+):
+    """Replace the languages on the user's profile, each with one of the five
+    levels the CV uses. Every CV prints this list (founder, 2026-12-03)."""
+    import json
+    from backend.services.user_profile import LANGUAGE_LEVELS, parse_languages_answer, save_user_languages
+    raw = json.dumps([l.model_dump() for l in req.languages])
+    langs = parse_languages_answer(raw)
+    if not langs or any(not l["level"] for l in langs):
+        raise HTTPException(status_code=422, detail=f"every language needs a level, one of {list(LANGUAGE_LEVELS)}")
+    save_user_languages(user.user_id, raw)
+    return {"status": "ok", "languages": langs}
+
+
 # ── PUT /api/profile/metrics ──────────────────────────────────────────────────
 
 class MetricsRequest(BaseModel):

@@ -36,6 +36,8 @@ def test_answers_are_saved_per_user_and_not_asked_again(uid, monkeypatch):
     assert up.save_user_personal_field(uid, "phone", "050-1234567")
     assert up.save_user_personal_field(uid, "location", "Haifa")
     assert up.save_user_personal_field(uid, "name", "Sahar Levi")
+    assert _gap_ids(uid) == ["core_languages", "core_linkedin"]
+    assert up.save_user_languages(uid, '[{"language": "Hebrew", "level": "Native"}]')
     assert _gap_ids(uid) == ["core_linkedin"]          # optional, asked once
 
     # Skipping an optional question is remembered (and saves no fake value).
@@ -111,3 +113,44 @@ def test_phone_typed_at_sign_up_reaches_the_profile(uid, monkeypatch):
     finally:
         with ENGINE.begin() as c:
             c.execute(text("DELETE FROM auth.users WHERE id = CAST(:u AS uuid)"), {"u": uid})
+
+
+def test_languages_answer_is_saved_to_the_profile(uid):
+    answer = '[{"language": "Hebrew", "level": "Native"}, {"language": "English", "level": "Fluent"}]'
+    assert up.save_user_languages(uid, answer)
+    assert up.get_profile(uid)["languages"] == [
+        {"language": "Hebrew", "level": "Native"}, {"language": "English", "level": "Fluent"}]
+
+
+def test_languages_answer_typed_as_text():
+    assert up.parse_languages_answer("Hebrew - native, English: fluent, French") == [
+        {"language": "Hebrew", "level": "Native"}, {"language": "English", "level": "Fluent"},
+        {"language": "French", "level": ""}]
+    assert up.parse_languages_answer("") == [] and up.parse_languages_answer("[]") == []
+
+
+# ── Profile page: POST /api/profile/languages ────────────────────────────────
+
+async def test_profile_page_replaces_the_languages(uid):
+    from backend.api.deps import CurrentUser
+    from backend.api.routes.profile import LanguagesRequest, update_languages
+    up.save_user_languages(uid, '[{"language": "Hebrew", "level": "Native"}]')
+    req = LanguagesRequest(languages=[{"language": "English", "level": "fluent"},
+                                      {"language": "Hebrew", "level": "Native"}])
+    res = await update_languages(req, user=CurrentUser(user_id=uid))
+    assert res["languages"] == [{"language": "English", "level": "Fluent"},
+                                {"language": "Hebrew", "level": "Native"}]
+    assert up.get_profile(uid)["languages"] == res["languages"]
+
+
+async def test_profile_page_rejects_a_language_without_a_level(uid):
+    from fastapi import HTTPException
+    from pydantic import ValidationError
+    from backend.api.deps import CurrentUser
+    from backend.api.routes.profile import LanguagesRequest, update_languages
+    with pytest.raises(HTTPException):
+        await update_languages(LanguagesRequest(languages=[{"language": "French", "level": "a bit"}]),
+                               user=CurrentUser(user_id=uid))
+    with pytest.raises(ValidationError):
+        LanguagesRequest(languages=[])
+    assert up.get_profile(uid)["languages"] == []

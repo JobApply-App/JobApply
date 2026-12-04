@@ -584,6 +584,17 @@ export const en = {
     skip_question:      'Skip',
     optional_hint:      'Optional, but recommended: recruiters often filter by location. You can skip it.',
     optional_hint_linkedin: 'Optional, but recommended: many recruiters open the LinkedIn profile from the CV. You can skip it.',
+    lang_name_placeholder: 'Language',
+    lang_level_placeholder: 'Level',
+    lang_add:           '+ Add a language',
+    lang_remove:        'Remove',
+    lang_levels: {
+      'Native': 'Native',
+      'Fluent': 'Fluent',
+      'Professional Working': 'Professional working',
+      'Limited Working': 'Limited working',
+      'Elementary': 'Elementary',
+    },
     step_back:          '← Back',
     step_next:          'Next →',
     skip_all_title:     'Generate without answering (may produce approximate results)',
@@ -634,6 +645,10 @@ export const en = {
       core_phone: {
         q: 'What is your phone number?',
         ctx: 'Displayed in the CV header on every application.',
+      },
+      core_languages: {
+        q: 'Which languages do you speak, and at what level?',
+        ctx: 'Every CV lists your languages and level. We ask once and save it to your profile.',
       },
       core_location: {
         q: 'What is your current city / location? (e.g. Tel Aviv, Israel)',
@@ -831,6 +846,11 @@ export const en = {
     military: 'Military service',
     languages: 'Languages',
     none_yet: 'None yet',
+    lang_edit: 'Edit',
+    lang_edit_label: 'Edit languages',
+    lang_save: 'Save',
+    lang_cancel: 'Cancel',
+    lang_save_failed: 'We could not save your languages. Try again.',
     section_prompts: {
       card: 'I want to update the card on my profile: the roles I am interested in or my contact details.',
       summary: 'I want to change the summary on my profile.',

@@ -581,6 +581,17 @@ export const he = {
     skip_question:      'דילוג',
     optional_hint:      'לא חובה, אבל מומלץ: מגייסים מסננים לא פעם לפי מיקום. אפשר לדלג.',
     optional_hint_linkedin: 'לא חובה, אבל מומלץ: מגייסים רבים פותחים את פרופיל הלינקדאין מתוך קורות החיים. אפשר לדלג.',
+    lang_name_placeholder: 'שפה',
+    lang_level_placeholder: 'רמה',
+    lang_add:           '+ הוספת שפה',
+    lang_remove:        'הסרה',
+    lang_levels: {
+      'Native': 'שפת אם',
+      'Fluent': 'רמה גבוהה מאוד',
+      'Professional Working': 'רמה גבוהה',
+      'Limited Working': 'רמה בינונית',
+      'Elementary': 'בסיסית',
+    },
     step_back:          'חזרה →',
     step_next:          '← הבא',
     skip_all_title:     'הפקה בלי לענות (עלולה להניב תוצאות מקורבות)',
@@ -631,6 +642,10 @@ export const he = {
       core_phone: {
         q: 'מה מספר הטלפון שלך?',
         ctx: 'מופיע בראש קורות החיים בכל הגשה.',
+      },
+      core_languages: {
+        q: 'אילו שפות את/ה דובר/ת, ובאיזו רמה?',
+        ctx: 'כל קורות חיים מציגים את השפות והרמה שלך. שואלים פעם אחת ושומרים בפרופיל.',
       },
       core_location: {
         q: 'באיזו עיר את/ה גר/ה? (למשל: תל אביב)',
@@ -828,6 +843,11 @@ export const he = {
     military: 'שירות צבאי',
     languages: 'שפות',
     none_yet: 'עוד אין',
+    lang_edit: 'עריכה',
+    lang_edit_label: 'עריכת השפות',
+    lang_save: 'שמירה',
+    lang_cancel: 'ביטול',
+    lang_save_failed: 'לא הצלחנו לשמור את השפות. אפשר לנסות שוב.',
     section_prompts: {
       card: 'אני רוצה לעדכן את הכרטיס בפרופיל שלי: התפקידים שמעניינים אותי או פרטי הקשר.',
       summary: 'אני רוצה לשנות את התקציר בפרופיל שלי.',

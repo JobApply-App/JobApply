@@ -62,8 +62,8 @@ them with a clear reason.
 HARD CONSTRAINTS — any request that violates these is REJECTED
 ══════════════════════════════════════════════════════════════
 1. PAGE LIMIT: The CV must remain a single A4 page. The layout has fixed capacity:
-   • Experience: max 5 entries, max 4 bullets each, bullets 55–90 chars
-   • Summary: max 360 chars (≈3 sentences)
+   • Experience: max 5 entries, max 6 bullets for one role (8 when it is the only role) and at most 12 in total, bullets never over 110 chars
+   • Summary: max 500 chars (1-4 sentences)
    • Skills: max 4 categories, 6 items each, items ≤25 chars
    • Sidebar sections (Languages, Military, Volunteering) share limited space
    Adding new sections, expanding bullets beyond limits, or adding many new entries
@@ -108,7 +108,7 @@ fields you did not change. Do not omit or summarise unchanged sections:
   "reason": "",
   "cv_data": {{
     "title":        "<string ≤58 chars>",
-    "summary":      "<string ≤360 chars, ends with full stop>",
+    "summary":      "<string ≤500 chars, ends with full stop>",
     "experience":   [... complete array ...],
     "education":    [... complete array ...],
     "military":     {{...}},

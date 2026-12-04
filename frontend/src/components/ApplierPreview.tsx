@@ -19,6 +19,8 @@ import { TemplateSelectorBar } from './TemplateSelectorBar'
 import { LiveEditor } from './LiveEditor'
 import { RenderWait } from './RenderWait'
 import { dominantLanguage } from '@/lib/textLanguage'
+import { languagesComplete } from '@/lib/languagesAnswer'
+import { LanguagesAnswer } from '@/components/LanguagesAnswer'
 import type { CvData } from './LiveEditor'
 
 // ── Icons ─────────────────────────────────────────────────────────────────────
@@ -199,7 +201,8 @@ function MissingDataForm({
   const isLast    = safeIdx === requests.length - 1
   const total     = requests.length
   const curAnswer = (answers[current?.id ?? ''] || '').trim()
-  const canNext   = curAnswer.length > 0
+  const isLangQ   = current?.id === 'core_languages'
+  const canNext   = isLangQ ? languagesComplete(curAnswer) : curAnswer.length > 0
   const optional  = !!current?.optional || current?.id === 'core_location' || current?.id === 'core_linkedin'
   const skipped   = curAnswer === SKIP_ANSWER
   // Skipping records the choice and moves on (or submits on the last step,
@@ -248,6 +251,13 @@ function MissingDataForm({
             {current.id === 'core_linkedin' ? A.optional_hint_linkedin : A.optional_hint}
           </p>
         )}
+        {isLangQ ? (
+          <LanguagesAnswer
+            value={answers[current.id] || ''}
+            onChange={v => onChange(current.id, v)}
+            disabled={submitting}
+          />
+        ) : (
         <textarea
           key={current.id}
           value={skipped ? '' : (answers[current.id] || '')}
@@ -257,6 +267,7 @@ function MissingDataForm({
           disabled={submitting}
           className="w-full rounded-lg border border-slate-200 bg-slate-50 text-[12.5px] text-slate-800 placeholder-slate-400 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-teal-200 disabled:opacity-60 transition resize-none"
         />
+        )}
       </div>
 
       {/* ── Progress dots ── */}

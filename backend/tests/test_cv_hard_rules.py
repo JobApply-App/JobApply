@@ -66,7 +66,9 @@ def test_a_break_given_an_employer_is_dropped(monkeypatch):
              ("Bookkeeper", "Family Small Business", "2019 - 2024"),
              ("Senior Bookkeeper", "Sela Import and Trading", "2011 - 2019"))
     out = tailor._drop_employed_breaks(cv, "u1")
-    assert [e["company"] for e in out["experience"]] == ["Dekel Building Materials", "Sela Import and Trading"]
+    # The invented job goes; the break comes back as a dated line, no employer.
+    assert [e["company"] for e in out["experience"]] == ["Dekel Building Materials", "", "Sela Import and Trading"]
+    assert out["experience"][1]["role"] == "Career break (raising children)"
 
 
 def test_a_hebrew_cv_is_matched_by_years(monkeypatch):
@@ -74,7 +76,17 @@ def test_a_hebrew_cv_is_matched_by_years(monkeypatch):
     cv = _cv(("מנהלת חשבונות", "עסק משפחתי", "2019 - 2024"),
              ("מנהלת חשבונות בכירה", "סלע יבוא וסחר", "2011 - 2019"))
     out = tailor._drop_employed_breaks(cv, "u1")
-    assert [e["dates"] for e in out["experience"]] == ["2011 - 2019"]
+    assert [(e["company"], e["dates"]) for e in out["experience"]] == [("", "2019 - 2024"), ("סלע יבוא וסחר", "2011 - 2019")]
+
+
+def test_a_break_the_writer_left_out_comes_back(monkeypatch):
+    # p11, samples 2026-12-03: the CV jumped from 2011-2019 to 2024.
+    monkeypatch.setattr(tailor, "_resolve_profile", lambda uid: PROFILE)
+    cv = _cv(("Bookkeeper", "Dekel Building Materials", "2024 - Present"),
+             ("Senior Bookkeeper", "Sela Import and Trading", "2011 - 2019"))
+    out = tailor._drop_employed_breaks(cv, "u1")
+    assert [e["dates"] for e in out["experience"]] == ["2024 - Present", "2019 - 2024", "2011 - 2019"]
+    assert out["experience"][1]["company"] == "" and out["experience"][1]["bullets"] == []
 
 
 def test_a_break_kept_as_a_break_stays(monkeypatch):
@@ -130,4 +142,11 @@ def test_the_honesty_line_applies_to_a_hebrew_cv():
     he = tailor._output_language_directive("he")
     assert "The HONESTY LINE holds in Hebrew" in he
     assert "הקמת תהליכי CI/CD" in he and "never" in he
-    assert tailor._output_language_directive("en") == ""
+    assert "HONESTY LINE" not in tailor._output_language_directive("en")
+
+
+def test_a_restored_break_in_a_hebrew_cv_is_in_hebrew(monkeypatch):
+    monkeypatch.setattr(tailor, "_resolve_profile", lambda uid: PROFILE)
+    cv = {"summary": "מנהלת חשבונות", **_cv(("מנהלת חשבונות", "Dekel Building Materials", "2024 - Present"))}
+    out = tailor._drop_employed_breaks(cv, "u1")
+    assert out["experience"][1]["role"] == "הפסקה בקריירה (גידול ילדים)"

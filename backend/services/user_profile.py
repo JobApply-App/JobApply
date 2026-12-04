@@ -7,6 +7,7 @@ Nothing may be asserted about the candidate that is not present here.
 from __future__ import annotations
 
 import logging
+import re
 from typing import Optional
 
 logger = logging.getLogger(__name__)
@@ -747,6 +748,63 @@ def save_user_personal_field(user_id: str, field: str, value: str) -> bool:
             personal[field] = clean
             personal.pop(f"{field}_skipped", None)
         mp["personal"] = personal
+        row.master_profile = mp
+        row.updated_at = now
+        profile_repository.save(session, row)
+        session.commit()
+    return True
+
+
+# The levels the CV and the profile use (cv_aggregator_service).
+LANGUAGE_LEVELS = ("Native", "Fluent", "Professional Working", "Limited Working", "Elementary")
+
+
+def parse_languages_answer(answer: str) -> list[dict]:
+    """
+    The answer to the core_languages question as [{language, level}].
+
+    The applier sends a JSON list from its language-and-level picker. Typed
+    text ("Hebrew - native, English: fluent") is accepted too; a level that
+    is not one of LANGUAGE_LEVELS is left empty rather than guessed.
+    """
+    import json
+    try:
+        rows = json.loads(answer)
+    except (TypeError, ValueError):
+        rows = []
+        for part in re.split(r"[,;\n]", str(answer or "")):
+            name, _, level = part.partition(":") if ":" in part else part.partition(" - ")
+            rows.append({"language": name, "level": level})
+    out = []
+    for r in rows if isinstance(rows, list) else []:
+        if not isinstance(r, dict):
+            continue
+        name = str(r.get("language") or "").strip()
+        level = next((l for l in LANGUAGE_LEVELS if l.lower() == str(r.get("level") or "").strip().lower()), "")
+        if name and name.lower() not in {o["language"].lower() for o in out}:
+            out.append({"language": name[:20], "level": level})
+    return out[:5]
+
+
+def save_user_languages(user_id: str, answer: str) -> bool:
+    """
+    Save the languages the user gave when tailoring asked (no languages in the
+    profile) to THIS user's profile document, where get_profile() reads them
+    first. Every CV shows the candidate's languages and level (founder,
+    2026-12-03). Returns True when saved.
+    """
+    langs = parse_languages_answer(answer)
+    if not langs:
+        return False
+    from datetime import datetime, timezone
+    from sqlalchemy.orm import Session
+    from backend.core.database import ENGINE
+    from backend.repositories import profile_repository
+    now = datetime.now(timezone.utc).isoformat()
+    with Session(ENGINE) as session:
+        row, _ = profile_repository.get_or_create(session, user_id, now=now)
+        mp = dict(row.master_profile or {})
+        mp["languages"] = langs
         row.master_profile = mp
         row.updated_at = now
         profile_repository.save(session, row)

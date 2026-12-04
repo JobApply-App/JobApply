@@ -274,6 +274,9 @@ _HE_LANGUAGE_LEVELS = {
     "professional working proficiency": "רמה גבוהה", "advanced": "רמה גבוהה",
     "conversational": "רמה בינונית", "intermediate": "רמה בינונית",
     "limited working proficiency": "רמה בינונית", "basic": "בסיסית", "elementary": "בסיסית",
+    # The canonical levels the profile stores (cv_aggregator_service) and the
+    # writer normalises to; these reached a Hebrew CV in English.
+    "professional working": "רמה גבוהה", "limited working": "רמה בינונית", "good": "רמה טובה",
 }
 
 _HEBREW_CHAR = re.compile(r"[\u0590-\u05FF]")
@@ -553,7 +556,7 @@ def _flatten(cv_data: dict, user_id: str, contact: dict | None = None,
 
     # ── LLM-generated content ─────────────────────────────────────────────────
     flat["title"]   = _t((clean.get("header") or {}).get("target_title", ""), 58)
-    flat["summary"] = _t(clean.get("summary", ""), 400)
+    flat["summary"] = _t(clean.get("summary", ""), 500)
 
     # ── Language: page direction and section headings ────────────────────────
     locale = cv_locale if cv_locale in _LABELS else detect_cv_locale(clean)
