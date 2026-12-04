@@ -84,3 +84,30 @@ scored on how many of the CV's own lines come out of the text layer intact.
 scrambled by any parser that works like these three. Greenhouse, Lever,
 Workable and Comeet all accept DOCX (rulebook א9, א10, ד1). Offering DOCX for
 Hebrew CVs is the change this test supports; it is a decision for Ron.
+
+## Hebrew CVs: DOCX and no English frame (Ron's decisions, later on 2026-12-04)
+
+**Word download.** Every CV can now be downloaded as DOCX next to the PDF
+(`backend/services/docx_builder.py`, `POST /api/resumes/export-docx`). It is
+the plain parser-first layout: one column, Arial, 10.5pt body, A4 with 2 cm
+margins, real Word bullets, contact in the body. Every Hebrew paragraph is
+right to left (`w:bidi`) and aligned right explicitly (`w:jc="right"`): `jc`
+is fixed to the page (ISO 29500), and with no alignment set Apple's Quick
+Look put Hebrew paragraphs on the left. Run with the two benchmark Hebrew
+CVs, the DOCX extracted all 27 and 20 Hebrew lines and every date range
+intact. Not yet checked in Word itself.
+
+**No English frame on a Hebrew CV.** Ron's review: the samples read left to
+right because their first lines were English. Now, on a Hebrew CV:
+- the name is the one the user wrote in Hebrew (`personal.name_he`). It is
+  asked once, before the first Hebrew CV, with a suggested spelling to
+  confirm, and can be edited on the Profile page;
+- an Israeli city is written in Hebrew (`israel_cities.hebrew_location`);
+- an open role ends "היום", not "Present";
+- the localization pass writes generic skills in Hebrew even when they are
+  job-description keywords (only tool, system and technology names stay in
+  English), and gives a company its established Hebrew name when it has one.
+  A company with no Hebrew name stays as written;
+- a skills label left in English ("Core Skills") becomes Hebrew.
+
+Tests: `backend/tests/test_cv_hebrew_docx.py`.

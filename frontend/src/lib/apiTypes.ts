@@ -58,7 +58,8 @@ export interface TailorOkResponse {
 
 export interface TailorMissingResponse {
   status:                'missing_data'
-  missing_data_requests: Array<{ id: string; question: string; context?: string }>
+  /** suggestion: a value to pre-fill for the user to confirm (core_name_he). */
+  missing_data_requests: Array<{ id: string; question: string; context?: string; suggestion?: string }>
 }
 
 export type TailorApiResponse = TailorOkResponse | TailorMissingResponse

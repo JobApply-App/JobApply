@@ -1798,6 +1798,15 @@ _CORE_QUESTIONS = {
         "question": "What is your full name as it should appear on your CV?",
         "context":  "The first line of the CV header.",
     },
+    # Hebrew CVs only: the profile stores the name in English, and an English
+    # name at the top of a Hebrew CV reads left to right (founder,
+    # 2026-12-04). The question comes with a suggested spelling to confirm.
+    "name_he": {
+        "id":       "core_name_he",
+        "question": "How is your name written in Hebrew?",
+        "context":  "The first line of a Hebrew CV. Asked once, saved to your profile.",
+        "locales":  ("he",),
+    },
     "phone": {
         "id":       "core_phone",
         "question": "What is your phone number?",
@@ -1881,8 +1890,14 @@ def _output_language_directive(cv_locale: str) -> str:
         f"order, with dates and honors exactly as given — only the wording of the "
         f"degree and institution changes. This overrides 'copy exactly from "
         f"profile' for those two fields.\n"
-        f"KEEP IN THEIR ORIGINAL FORM, untranslated and untransliterated: company "
-        f"and employer names, product and project names, technology and tool names "
+        + (
+            "COMPANY NAMES: a company's established Hebrew name when Israelis know "
+            "it by one (\"Bank Leumi\" is \"בנק לאומי\"); a company with no "
+            "Hebrew name keeps its name as written.\n"
+            if language == "Hebrew" else ""
+        )
+        + f"KEEP IN THEIR ORIGINAL FORM, untranslated and untransliterated: "
+        f"{'' if language == 'Hebrew' else 'company and employer names, '}product and project names, technology and tool names "
         f"(Jira, Salesforce, SQL), certification names, and the contact block. "
         f"These are proper nouns an applicant tracking system matches literally.\n"
         f"Keep the JSON structure, all field names and all field-length limits "
@@ -1902,7 +1917,7 @@ def _output_language_directive(cv_locale: str) -> str:
     )
 
 
-def _core_profile_gaps(user_id: str) -> list[dict]:
+def _core_profile_gaps(user_id: str, cv_locale: str = "en") -> list[dict]:
     """
     Return missing_data requests for any essential personal fields that are
     still empty for user_id.  Runs before the LLM so we never waste a
@@ -1917,6 +1932,8 @@ def _core_profile_gaps(user_id: str) -> list[dict]:
     personal = profile.get("personal", {}) or {}
     gaps: list[dict] = []
     for field, spec in _CORE_QUESTIONS.items():
+        if "locales" in spec and cv_locale not in spec["locales"]:
+            continue
         if field == "languages":
             # A profile list, not a personal field (founder, 2026-12-03:
             # every CV shows the candidate's languages and level).
@@ -1928,6 +1945,19 @@ def _core_profile_gaps(user_id: str) -> list[dict]:
         if not str(personal.get(field) or "").strip():
             gaps.append(spec)
     return gaps
+
+
+async def _with_name_suggestion(gaps: list[dict], user_id: str) -> list[dict]:
+    """Attach a suggested Hebrew spelling to the core_name_he question, for
+    the user to confirm or correct. Without one the field is simply empty."""
+    if not any(g["id"] == "core_name_he" for g in gaps):
+        return gaps
+    from backend.services.cv_localize import suggest_hebrew_name
+    name = str((_resolve_profile(user_id).get("personal") or {}).get("name") or "")
+    suggestion = await suggest_hebrew_name(name, user_id=user_id)
+    if not suggestion:
+        return gaps
+    return [{**g, "suggestion": suggestion} if g["id"] == "core_name_he" else g for g in gaps]
 
 
 async def _localize_hebrew(cv_data: dict, jd_text: str, user_id: str, gender: Optional[str]) -> dict:
@@ -1986,8 +2016,9 @@ class TailorAgent:
         # These answers are saved directly to USER_PROFILE by the route layer
         # (not to supplemental_answers.json) so they populate the CV header
         # automatically on every future generation.
-        core_gaps = _core_profile_gaps(self.user_id)
+        core_gaps = _core_profile_gaps(self.user_id, cv_locale)
         if core_gaps:
+            core_gaps = await _with_name_suggestion(core_gaps, self.user_id)
             logger.info(
                 "TailorAgent -> core_profile missing_data  user=%s  field(s): %s",
                 self.user_id, [g["id"] for g in core_gaps],

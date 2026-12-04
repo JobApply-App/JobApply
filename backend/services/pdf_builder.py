@@ -236,6 +236,8 @@ def _load_contact(user_id: str) -> dict:
     p = get_profile(user_id).get("personal", {})
     return {
         "name":     p.get("name",     ""),
+        # The name as written in Hebrew, for a Hebrew CV (founder, 2026-12-04).
+        "name_he":  p.get("name_he",  ""),
         "email":    p.get("email",    ""),
         "phone":    p.get("phone",    ""),
         "linkedin": p.get("linkedin", ""),
@@ -244,6 +246,40 @@ def _load_contact(user_id: str) -> dict:
 
 # Contact field names — strip these from LLM output before injection
 _CONTACT_KEYS = frozenset({"name", "email", "phone", "linkedin", "location"})
+
+
+def localize_contact(contact: dict, locale: str) -> dict:
+    """The contact block in the CV's language. A Hebrew CV shows the name as
+    the user wrote it in Hebrew and an Israeli city in Hebrew ("Beer Sheva,
+    Israel" -> "באר שבע, ישראל"); the profile stores both in English
+    (founder, 2026-12-04: English pieces made a Hebrew CV read left to right).
+    Anything with no Hebrew form stays as written."""
+    if locale != "he":
+        return contact
+    from backend.services.israel_cities import hebrew_location
+    out = dict(contact)
+    name_he = str(contact.get("name_he") or "").strip()
+    if name_he:
+        out["name"] = name_he
+    location = hebrew_location(str(contact.get("location") or ""))
+    if location:
+        out["location"] = location
+    return out
+
+
+# A skill-group label the writer left in English on a Hebrew CV.
+_HE_SKILL_LABELS = {
+    "core skills": "כישורי ליבה", "skills": "כישורים", "key skills": "כישורי ליבה",
+    "tools": "כלים", "technical skills": "כישורים טכניים", "technologies": "טכנולוגיות",
+    "soft skills": "כישורים בין-אישיים", "professional skills": "כישורים מקצועיים",
+    "systems": "מערכות", "software": "תוכנות",
+}
+
+
+def skill_label(label: str, locale: str) -> str:
+    if locale == "he":
+        return _HE_SKILL_LABELS.get(str(label or "").strip().lower(), label)
+    return label
 
 
 # ── Low-level helpers ─────────────────────────────────────────────────────────
@@ -263,7 +299,7 @@ _YEAR_RE    = re.compile(r"(?:19|20)\d{2}")
 _PRESENT_RE = re.compile(r"present|current|ongoing|\bnow\b", re.IGNORECASE)
 
 
-def _format_year_range(raw: str) -> str:
+def _format_year_range(raw: str, present: str = "Present") -> str:
     """Reduce any date-range string to strict 'YYYY - YYYY' (or 'YYYY').
 
     Source data is inconsistent ("Late 2024 - Early 2025", "2025 - Feb 2026",
@@ -271,17 +307,17 @@ def _format_year_range(raw: str) -> str:
     variant, this extracts 4-digit years only and discards everything else
     (months, days, "Late"/"Early", dashes of any kind). An open-ended range
     ("... - Present") keeps the literal "Present" as the end marker instead
-    of inventing an end year.
+    of inventing an end year; a Hebrew CV passes "היום".
     """
     text = str(raw or "")
     years = _YEAR_RE.findall(text)
     is_open_ended = bool(_PRESENT_RE.search(text))
 
     if not years:
-        return "Present" if is_open_ended else ""
+        return present if is_open_ended else ""
 
     start = years[0]
-    end   = "Present" if is_open_ended else (years[-1] if len(years) > 1 else start)
+    end   = present if is_open_ended else (years[-1] if len(years) > 1 else start)
 
     return start if start == end else f"{start} - {end}"
 
@@ -317,7 +353,7 @@ _LABELS: dict[str, dict[str, str]] = {
         "experience": "Experience", "education": "Education", "skills": "Skills",
         "languages": "Languages", "military": "Military Service",
         "national_service": "National Service", "civic_service": "Civic Service",
-        "volunteering": "Volunteering", "relevant": "Relevant:",
+        "volunteering": "Volunteering", "relevant": "Relevant:", "present": "Present",
     },
     "he": {
         # "תקציר" is the heading Israeli CV sites use (Nayeret, Custro, Wizlu;
@@ -327,7 +363,7 @@ _LABELS: dict[str, dict[str, str]] = {
         "experience": "ניסיון תעסוקתי", "education": "השכלה", "skills": "כישורים",
         "languages": "שפות", "military": "שירות צבאי",
         "national_service": "שירות לאומי", "civic_service": "שירות אזרחי",
-        "volunteering": "התנדבות", "relevant": "קורסים רלוונטיים:",
+        "volunteering": "התנדבות", "relevant": "קורסים רלוונטיים:", "present": "היום",
     },
 }
 _RTL_LOCALES = {"he"}
@@ -377,12 +413,13 @@ def _labels(locale: str) -> dict[str, str]:
 
 # ── Section HTML builders ─────────────────────────────────────────────────────
 
-def _build_experience(entries: list[dict]) -> str:
+def _build_experience(entries: list[dict], L: dict | None = None) -> str:
+    present = (L or _LABELS["en"])["present"]
     parts: list[str] = []
     for exp in entries[:5]:
         role    = _t(exp.get("role",    ""), 45)
         company = _t(exp.get("company", ""), 35)
-        dates   = _t(_format_year_range(exp.get("dates", "")), 22)
+        dates   = _t(_format_year_range(exp.get("dates", ""), present), 22)
         bullets_html = "".join(
             f"<li>{_e(str(b or ''))}</li>"
             for b in (exp.get("bullets") or [])[:6]
@@ -409,7 +446,7 @@ def _build_education(entries: list[dict], L: dict | None = None) -> str:
     for edu in entries[:3]:
         degree      = _t(edu.get("degree",      ""), 60)
         institution = _t(edu.get("institution", ""), LIMITS["edu_inst"])
-        dates       = _t(_format_year_range(edu.get("dates", "")), 20)
+        dates       = _t(_format_year_range(edu.get("dates", ""), (L or _LABELS["en"])["present"]), 20)
         honors      = _t(edu.get("honors",      ""), 60)
         coursework  = _t(edu.get("coursework",  ""), 80)
 
@@ -444,7 +481,7 @@ def _build_education(entries: list[dict], L: dict | None = None) -> str:
 _SKILLS_ITEMS_PER_CATEGORY_CAP = 20
 
 
-def _build_skills(skills_data: dict, L: dict | None = None) -> str:
+def _build_skills(skills_data: dict, L: dict | None = None, locale: str = "en") -> str:
     """
     Render skills as plain inline text.  Delimiters are written directly into
     the HTML (not via CSS ::after) so they survive PDF rendering and never
@@ -457,7 +494,7 @@ def _build_skills(skills_data: dict, L: dict | None = None) -> str:
         return ""
     cats_html = []
     for cat in categories[:4]:
-        label = _t(cat.get("label", ""), LIMITS["skill_label"])
+        label = _t(skill_label(cat.get("label", ""), locale), LIMITS["skill_label"])
         items = [_t(s, LIMITS["skill_item"]) for s in (cat.get("items") or [])[:_SKILLS_ITEMS_PER_CATEGORY_CAP] if s]
         if not items:
             continue
@@ -553,7 +590,7 @@ def _build_military_main(mil: dict | None, L: dict | None = None) -> str:
     L = L or _LABELS["en"]
     role  = _t(mil.get("role_title", ""), 45)
     unit  = _t(mil.get("unit_type",  ""), 60)
-    dates = _t(_format_year_range(mil.get("dates", "")), 20)
+    dates = _t(_format_year_range(mil.get("dates", ""), L["present"]), 20)
     responsibilities = [str(r).strip() for r in (mil.get("key_responsibilities") or []) if str(r).strip()]
     resp_html = (
         f'<ul class="bullets" data-cut="mil">{"".join(f"<li>{_e(r)}</li>" for r in responsibilities[:3])}</ul>'
@@ -618,6 +655,8 @@ def _flatten(cv_data: dict, user_id: str, contact: dict | None = None,
     #   injects them raw so that a missing value leaves NO DOM node at all.
     if contact is None:
         contact = _load_contact(user_id)
+    locale = cv_locale if cv_locale in _LABELS else detect_cv_locale(clean)
+    contact = localize_contact(contact, locale)
     flat["name"]          = _e(contact.get("name",     ""))
     flat["email"]         = _e(contact.get("email",    ""))
     flat["linkedin"]      = _e(contact.get("linkedin", ""))
@@ -629,16 +668,15 @@ def _flatten(cv_data: dict, user_id: str, contact: dict | None = None,
     flat["summary"] = _t(clean.get("summary", ""), 500)
 
     # ── Language: page direction and section headings ────────────────────────
-    locale = cv_locale if cv_locale in _LABELS else detect_cv_locale(clean)
     L = _labels(locale)
     flat["lang"] = locale
     flat["dir"]  = "rtl" if locale in _RTL_LOCALES else "ltr"
     for key in ("summary", "summary_short", "experience", "education"):
         flat[f"sec_{key}"] = L[key]
 
-    flat["experience_blocks"]    = _build_experience(clean.get("experience", []))
+    flat["experience_blocks"]    = _build_experience(clean.get("experience", []), L)
     flat["education_blocks"]     = _build_education(clean.get("education",  []), L)
-    flat["skills_section"]       = _build_skills(clean.get("skills", {}), L)
+    flat["skills_section"]       = _build_skills(clean.get("skills", {}), L, locale)
     flat["languages_section"]    = _build_languages(clean.get("languages", []), L, locale)
     # Where service goes follows how much the CV says about it (founder
     # decision 2026-11-12): with lines of its own it reads as experience and
@@ -732,7 +770,12 @@ async def build_pdf(cv_data: dict, output_path: str | Path | None = None,
 
     from backend.services.chromium_slot import chromium_slot
 
-    contact  = _load_contact(user_id)
+    # Localized here too, so the text-layer check looks for the name the
+    # page actually prints (the Hebrew one on a Hebrew CV).
+    from backend.models.cv import normalize_cv
+    locale   = cv_locale if cv_locale in _LABELS else detect_cv_locale(
+        {k: v for k, v in normalize_cv(cv_data, context="pdf_builder").items() if k not in _CONTACT_KEYS})
+    contact  = localize_contact(_load_contact(user_id), locale)
     html_str = render_html(cv_data, template_id=template_id, user_id=user_id, contact=contact,
                            cv_locale=cv_locale)
 

@@ -624,6 +624,8 @@ export const en = {
     n_details:          '{n} details needed',
     download_pdf:       'Download PDF',
     download_title:     'Download your CV as a PDF',
+    download_docx:      'Download Word',
+    download_docx_title: 'The same CV as a Word file, for application forms. Hebrew text keeps its order in it.',
     preparing:          'Preparing…',
     render_wait_almost: 'Almost ready…',
     render_wait_eta:    'Your CV will be ready in about {s} seconds',
@@ -641,6 +643,10 @@ export const en = {
       core_name: {
         q: 'What is your full name as it should appear on your CV?',
         ctx: 'The first line of the CV header.',
+      },
+      core_name_he: {
+        q: 'How is your name written in Hebrew?',
+        ctx: 'The first line of a Hebrew CV. We filled in a suggestion: check the spelling and fix it if needed.',
       },
       core_phone: {
         q: 'What is your phone number?',
@@ -851,6 +857,10 @@ export const en = {
     lang_save: 'Save',
     lang_cancel: 'Cancel',
     lang_save_failed: 'We could not save your languages. Try again.',
+    name_he: 'Name in Hebrew',
+    name_he_add: 'Add your name in Hebrew',
+    name_he_edit_label: 'Edit your name in Hebrew',
+    name_he_save_failed: 'We could not save the name. Try again.',
     section_prompts: {
       card: 'I want to update the card on my profile: the roles I am interested in or my contact details.',
       summary: 'I want to change the summary on my profile.',

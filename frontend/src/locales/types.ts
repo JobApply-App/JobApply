@@ -486,6 +486,8 @@ export interface Dict {
     n_details:        string   // takes {n}
     download_pdf:     string
     download_title:   string
+    download_docx:    string
+    download_docx_title: string
     preparing:        string
     render_wait_almost: string
     render_wait_eta:    string
@@ -501,6 +503,10 @@ export interface Dict {
     }
     core_questions: {
       core_name: {
+        q: string
+        ctx: string
+      }
+      core_name_he: {
         q: string
         ctx: string
       }
@@ -660,6 +666,10 @@ export interface Dict {
     lang_save:      string
     lang_cancel:    string
     lang_save_failed: string
+    name_he:        string
+    name_he_add:    string
+    name_he_edit_label: string
+    name_he_save_failed: string
     section_prompts: Record<'card' | 'summary' | 'caps' | 'exp' | 'edu', string>
     sections:       Record<'card' | 'caps' | 'exp' | 'edu', string>
     close:          string

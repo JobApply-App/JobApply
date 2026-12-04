@@ -13,7 +13,7 @@ import type { ApiFeedJob, CopilotResponse, MatchScoreResult, TailorApiResponse, 
 import type { ParsedCV } from '@/lib/cv'
 import { parseCv, toLiveEditorCvData, resetToOriginal } from '@/lib/cvParser'
 import { applyCvPatch, jsonEqual } from '@/lib/cvPatch'
-import { fetchTemplates, setDefaultTemplate, renderPdf, downloadCvPdf, fetchMatchScore, fetchCachedCV, markJobApplied, ensureFreshToken, getAuthHeaders, saveCv } from '@/lib/api'
+import { fetchTemplates, setDefaultTemplate, renderPdf, downloadCvPdf, downloadCvDocx, fetchMatchScore, fetchCachedCV, markJobApplied, ensureFreshToken, getAuthHeaders, saveCv } from '@/lib/api'
 import { MatchScorePanel } from './MatchScorePanel'
 import { TemplateSelectorBar } from './TemplateSelectorBar'
 import { LiveEditor } from './LiveEditor'
@@ -260,6 +260,7 @@ function MissingDataForm({
         ) : (
         <textarea
           key={current.id}
+          dir="auto"
           value={skipped ? '' : (answers[current.id] || '')}
           onChange={e => onChange(current.id, e.target.value)}
           placeholder={A.answer_placeholder}
@@ -736,7 +737,10 @@ export function ApplierPreview({ job, feedJob, onClose, onApplied }: ApplierPrev
 
       if (data.status === 'missing_data') {
         setMissingReqs(data.missing_data_requests ?? [])
-        setAnswers({})
+        // A suggested answer (the Hebrew spelling of the name) starts filled
+        // in, for the user to confirm or correct.
+        setAnswers(Object.fromEntries((data.missing_data_requests ?? [])
+          .filter(r => r.suggestion).map(r => [r.id, r.suggestion as string])))
         setPhase('missing_data')
         return
       }
@@ -883,19 +887,23 @@ export function ApplierPreview({ job, feedJob, onClose, onApplied }: ApplierPrev
   // preview deliberately hides the browser's own PDF toolbar (see pdfDataUrl),
   // which also hides its download button — so without this control there is no
   // way for a user to actually get their CV out of the app.
-  const [isDownloading, setIsDownloading] = useState(false)
+  // The Word file is the same CV for application forms: Hebrew text keeps
+  // its reading order in a DOCX, not in our PDF (research 12).
+  const [downloading, setDownloading] = useState<'pdf' | 'docx' | null>(null)
+  const isDownloading = downloading !== null
   const [downloadError, setDownloadError] = useState<string | null>(null)
 
-  const handleDownloadPdf = useCallback(async () => {
+  const handleDownload = useCallback(async (kind: 'pdf' | 'docx') => {
     if (!cvState) return
-    setIsDownloading(true)
+    setDownloading(kind)
     setDownloadError(null)
     try {
-      await downloadCvPdf(cvState.cvData, selectedTemplate)
+      if (kind === 'pdf') await downloadCvPdf(cvState.cvData, selectedTemplate)
+      else await downloadCvDocx(cvState.cvData)
     } catch (err) {
       setDownloadError(err instanceof Error ? err.message : A.errors.download_failed)
     } finally {
-      setIsDownloading(false)
+      setDownloading(null)
     }
   }, [cvState, selectedTemplate, A.errors.download_failed])
 
@@ -1458,19 +1466,24 @@ export function ApplierPreview({ job, feedJob, onClose, onApplied }: ApplierPrev
 
           {cvState && !isEditMode && (
             <div className="absolute top-3 end-14 z-10 hidden md:flex flex-col items-end gap-1.5">
-              <button
-                onClick={handleDownloadPdf}
-                disabled={isDownloading}
-                title={A.download_title}
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[12.5px] font-semibold
-                           bg-white/95 backdrop-blur border border-slate-200 text-slate-700
-                           hover:bg-white hover:border-teal-300 hover:text-teal-700
-                           disabled:opacity-60 disabled:cursor-not-allowed transition-colors"
-                style={{ boxShadow: '0 1px 2px rgba(15,23,42,.06), 0 4px 12px rgba(15,23,42,.06)' }}
-              >
-                {isDownloading ? A.preparing : A.download_pdf}
-              </button>
-              {isDownloading && (
+              <div className="flex gap-1.5">
+                {(['pdf', 'docx'] as const).map(kind => (
+                  <button
+                    key={kind}
+                    onClick={() => handleDownload(kind)}
+                    disabled={isDownloading}
+                    title={kind === 'pdf' ? A.download_title : A.download_docx_title}
+                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[12.5px] font-semibold
+                               bg-white/95 backdrop-blur border border-slate-200 text-slate-700
+                               hover:bg-white hover:border-teal-300 hover:text-teal-700
+                               disabled:opacity-60 disabled:cursor-not-allowed transition-colors"
+                    style={{ boxShadow: '0 1px 2px rgba(15,23,42,.06), 0 4px 12px rgba(15,23,42,.06)' }}
+                  >
+                    {downloading === kind ? A.preparing : kind === 'pdf' ? A.download_pdf : A.download_docx}
+                  </button>
+                ))}
+              </div>
+              {downloading === 'pdf' && (
                 <div className="bg-white/95 backdrop-blur px-3 py-2 rounded-lg border border-slate-200">
                   <RenderWait active compact />
                 </div>
@@ -1523,14 +1536,21 @@ export function ApplierPreview({ job, feedJob, onClose, onApplied }: ApplierPrev
                 <p className="text-[14px] font-semibold text-slate-700">{A.mobile_ready_title}</p>
                 <p className="text-[12.5px] text-slate-500 leading-relaxed">{A.mobile_ready_body}</p>
                 <button
-                  onClick={handleDownloadPdf}
+                  onClick={() => handleDownload('pdf')}
                   disabled={isDownloading}
                   className="h-11 px-6 rounded-full text-[14px] font-semibold text-white disabled:opacity-60"
                   style={{ background: TOKENS.color.primary }}
                 >
-                  {isDownloading ? A.preparing : A.download_pdf}
+                  {downloading === 'pdf' ? A.preparing : A.download_pdf}
                 </button>
-                {isDownloading && <RenderWait active compact />}
+                <button
+                  onClick={() => handleDownload('docx')}
+                  disabled={isDownloading}
+                  className="h-11 px-6 text-[14px] font-semibold text-teal-700 disabled:opacity-60"
+                >
+                  {downloading === 'docx' ? A.preparing : A.download_docx}
+                </button>
+                {downloading === 'pdf' && <RenderWait active compact />}
                 {downloadError && (
                   <span className="text-[12px] text-rose-600">{downloadError}</span>
                 )}

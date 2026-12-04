@@ -18,7 +18,7 @@ import { useChat } from '@/contexts/ChatContext'
 import { useAuth } from '@/contexts/AuthContext'
 import { Button, buttonClasses } from '@/components/ui/Button'
 import { SparkIcon, XIcon, CheckIcon, ChevIcon, PinIcon, MailIcon } from '@/components/icons'
-import { fetchProfileView, fetchRolePreferences, fetchAbout, fetchTrustScore, saveLanguages, type AboutAnswers, type RoleSeniorityItem } from '@/lib/api'
+import { fetchProfileView, fetchRolePreferences, fetchAbout, fetchTrustScore, saveLanguages, saveHebrewName, type AboutAnswers, type RoleSeniorityItem } from '@/lib/api'
 import type { TrustProfileEntity } from '@/lib/apiTypes'
 import { resolveDisplayName } from '@/lib/nameUtils'
 import { CompanyLogo } from '@/components/ui/CompanyLogo'
@@ -119,7 +119,7 @@ const h2 = 'text-[20px] font-bold tracking-[-0.015em] text-slate-900 text-balanc
 
 // ── §1 Identity card ──────────────────────────────────────────────────────────
 
-function Identity({ data }: { data: Data }) {
+function Identity({ data, onSaved }: { data: Data; onSaved: () => void }) {
   const { t } = useI18n()
   const P = t.profile
   const { user } = useAuth()
@@ -156,6 +156,7 @@ function Identity({ data }: { data: Data }) {
           </span>
           <div className="flex-1 min-w-0">
             <h1 className="text-[23px] sm:text-[30px] font-extrabold tracking-[-0.025em] leading-[1.15] text-slate-900">{name}</h1>
+            <HebrewName value={view.personal.name_he ?? ''} onSaved={onSaved} />
             {now && (
               <p className="mt-1 text-[13.5px] sm:text-[15px] leading-snug text-slate-500">
                 <bdi>{now.role}</bdi>
@@ -543,6 +544,64 @@ function Languages({ languages, onSaved, mini, it, none }: {
   )
 }
 
+// The name as written in Hebrew: the first line of every Hebrew CV
+// (founder, 2026-12-04). Asked before the first Hebrew CV, edited here.
+function HebrewName({ value, onSaved }: { value: string; onSaved: () => void }) {
+  const P = useI18n().t.profile
+  const [draft, setDraft] = useState<string | null>(null)
+  const [state, setState] = useState<'idle' | 'busy'>('idle')
+  const [error, setError] = useState(false)
+  const save = async () => {
+    if (!draft?.trim()) return
+    setState('busy'); setError(false)
+    try {
+      await saveHebrewName(draft.trim())
+      setDraft(null)
+      onSaved()
+    } catch {
+      setError(true)
+    } finally {
+      setState('idle')
+    }
+  }
+  if (draft !== null) {
+    return (
+      <div className="mt-2 flex flex-col gap-2 max-w-[360px]">
+        <input
+          dir="rtl"
+          lang="he"
+          value={draft}
+          maxLength={60}
+          autoFocus
+          onChange={e => setDraft(e.target.value)}
+          onKeyDown={e => { if (e.key === 'Enter') void save() }}
+          aria-label={P.name_he}
+          disabled={state === 'busy'}
+          className="h-11 px-3 rounded-lg border border-slate-200 bg-slate-50 text-[16px] text-slate-800 focus:outline-none focus:ring-2 focus:ring-teal-200"
+        />
+        {error && <p role="alert" className="text-[14px] text-red-700">{P.name_he_save_failed}</p>}
+        <div className="flex gap-2">
+          <Button size="sm" state={state} disabled={!draft.trim() || state === 'busy'} onClick={() => void save()}>{P.lang_save}</Button>
+          <Button size="sm" variant="quiet" disabled={state === 'busy'} onClick={() => setDraft(null)}>{P.lang_cancel}</Button>
+        </div>
+      </div>
+    )
+  }
+  return (
+    <p className="mt-1 text-[14px] text-slate-500 flex flex-wrap items-baseline gap-x-2">
+      {value && <><span>{P.name_he}:</span><bdi lang="he" className="font-medium text-slate-700">{value}</bdi></>}
+      <button
+        type="button"
+        onClick={() => { setDraft(value); setError(false) }}
+        aria-label={P.name_he_edit_label}
+        className="text-[14px] font-medium text-teal-700 underline underline-offset-[3px] decoration-teal-700/35"
+      >
+        {value ? P.lang_edit : P.name_he_add}
+      </button>
+    </p>
+  )
+}
+
 // ── Side panel ────────────────────────────────────────────────────────────────
 
 function checkText(c: Check, P: ReturnType<typeof useI18n>['t']['profile']): string {
@@ -752,7 +811,7 @@ export function ProfilePage({ userId }: { userId: string }) {
             </section>
           ) : (
             <>
-              <Identity data={data} />
+              <Identity data={data} onSaved={() => void load()} />
               <Knows
                 topics={derived.topics}
                 overall={derived.overall}

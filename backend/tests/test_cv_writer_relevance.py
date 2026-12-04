@@ -153,7 +153,7 @@ async def _tailor(monkeypatch, cv_data):
     monkeypatch.setenv("ANTHROPIC_API_KEY", "test")
     monkeypatch.setattr(tailor, "call_llm", fake_llm)
     monkeypatch.setattr(tailor, "_resolve_profile", lambda uid: profile)
-    monkeypatch.setattr(tailor, "_core_profile_gaps", lambda uid: [])
+    monkeypatch.setattr(tailor, "_core_profile_gaps", lambda uid, *a: [])
     monkeypatch.setattr(tailor, "_build_entity_intelligence_block", lambda uid: "")
     job = JobMatch(job_id="j", title="Store Manager", company="Co", location="London", score=80.0,
                    confidence_score=0, culture_fit_score=0, trajectory_alignment="",
