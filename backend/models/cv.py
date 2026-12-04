@@ -60,7 +60,7 @@ LIMITS: dict[str, int] = {
     "target_title":   58,
     "summary":       500,
     "exp_role":       60,   # raised from 45 — "Team Manager - Partnerships & Customer Success" (46) lost its last word (2026-12-04)
-    "exp_company":    35,
+    "exp_company":    80,   # raised from 35 — "Microsoft x Reichman University x Tel Aviv Museum" (49) lost "Tel Aviv Museum", and a Copilot edit restoring it failed validation (2026-12-04)
     "exp_dates":      22,
     "exp_bullet":    110,   # one printed line: ~100 chars in 5 of 6 templates (2026-11-30)
     "edu_degree":     60,
