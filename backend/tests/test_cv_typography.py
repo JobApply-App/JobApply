@@ -120,3 +120,15 @@ def test_text_keeps_1_27_cm_from_the_edges(template_id, cv):
     # A glyph's box rises above its line, so the top is checked at the first
     # baseline: the name's letters start below the 1.27 cm line.
     assert top_baseline >= CM_127 + 10, f"{template_id}: first baseline at {top_baseline:.1f}pt"
+
+
+@pytest.mark.parametrize("template_id", TEMPLATE_IDS)
+def test_the_title_under_the_name_reads_as_a_heading(template_id):
+    # Founder, 2026-12-04: the title under the name was too small (10-10.5pt
+    # in three templates). Now at least 12pt, still under the 14pt cap.
+    spans = _spans(_render(SHORT_CV, template_id))
+    # Uppercase or letter-spaced titles come out as one span per word or letter.
+    words = {"customer", "success", "manager"}
+    title = [s["size"] for s in spans
+             if s["text"].strip() and set(s["text"].lower().split()) <= words | set("customersuccessmanager")]
+    assert title and 12.0 <= max(title) <= 14.01, f"{template_id}: title at {title}"
