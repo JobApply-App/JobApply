@@ -353,7 +353,7 @@ _LABELS: dict[str, dict[str, str]] = {
         "experience": "Experience", "education": "Education", "skills": "Skills",
         "languages": "Languages", "military": "Military Service",
         "national_service": "National Service", "civic_service": "Civic Service",
-        "volunteering": "Volunteering", "relevant": "Relevant:", "present": "Present", "contact": "Contact",
+        "volunteering": "Volunteering", "relevant": "Relevant:", "present": "Present",
     },
     "he": {
         # "תקציר" is the heading Israeli CV sites use (Nayeret, Custro, Wizlu;
@@ -363,7 +363,7 @@ _LABELS: dict[str, dict[str, str]] = {
         "experience": "ניסיון תעסוקתי", "education": "השכלה", "skills": "כישורים",
         "languages": "שפות", "military": "שירות צבאי",
         "national_service": "שירות לאומי", "civic_service": "שירות אזרחי",
-        "volunteering": "התנדבות", "relevant": "קורסים רלוונטיים:", "present": "היום", "contact": "פרטים אישיים",
+        "volunteering": "התנדבות", "relevant": "קורסים רלוונטיים:", "present": "היום",
     },
 }
 _RTL_LOCALES = {"he"}
@@ -671,7 +671,7 @@ def _flatten(cv_data: dict, user_id: str, contact: dict | None = None,
     L = _labels(locale)
     flat["lang"] = locale
     flat["dir"]  = "rtl" if locale in _RTL_LOCALES else "ltr"
-    for key in ("summary", "summary_short", "experience", "education", "contact"):
+    for key in ("summary", "summary_short", "experience", "education"):
         flat[f"sec_{key}"] = L[key]
 
     flat["experience_blocks"]    = _build_experience(clean.get("experience", []), L)

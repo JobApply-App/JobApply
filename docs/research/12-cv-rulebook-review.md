@@ -131,8 +131,8 @@ come out intact:
 | Header (before) | 3 of 3 extractors | 3 of 3 |
 | Top of the side column | 3 of 3 | 1 of 3: pdfplumber glued each line to the summary line beside it, pdfminer ran them into one string |
 
-So: on an English CV the contact block heads the side column (heading
-"Contact"); on a Hebrew CV it stays in the header. A line longer than the
+So: on an English CV the contact block heads the side column, with no
+heading of its own (Ron); on a Hebrew CV it stays in the header. A line longer than the
 column (about 26 characters at 9.5pt, so most `linkedin.com/in/...`
 addresses) moves the whole block to the header, because an email or a URL
 broken across two lines is not read as one. Contact lines stacked in a
