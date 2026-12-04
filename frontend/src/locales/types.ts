@@ -655,6 +655,11 @@ export interface Dict {
     military:       string
     languages:      string
     none_yet:       string
+    lang_edit:      string
+    lang_edit_label: string
+    lang_save:      string
+    lang_cancel:    string
+    lang_save_failed: string
     section_prompts: Record<'card' | 'summary' | 'caps' | 'exp' | 'edu', string>
     sections:       Record<'card' | 'caps' | 'exp' | 'edu', string>
     close:          string

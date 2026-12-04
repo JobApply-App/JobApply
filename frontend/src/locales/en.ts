@@ -846,6 +846,11 @@ export const en = {
     military: 'Military service',
     languages: 'Languages',
     none_yet: 'None yet',
+    lang_edit: 'Edit',
+    lang_edit_label: 'Edit languages',
+    lang_save: 'Save',
+    lang_cancel: 'Cancel',
+    lang_save_failed: 'We could not save your languages. Try again.',
     section_prompts: {
       card: 'I want to update the card on my profile: the roles I am interested in or my contact details.',
       summary: 'I want to change the summary on my profile.',

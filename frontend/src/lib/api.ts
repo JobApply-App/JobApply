@@ -740,6 +740,12 @@ export async function saveHome(body: { home_city: string | null; home_abroad: st
   await post<typeof body, { status: string }>('/api/profile/home', body)
 }
 
+/** POST /api/profile/languages: replace the profile's languages, each with a level. */
+export async function saveLanguages(languages: { language: string; level: string }[]): Promise<{ language: string; level: string }[]> {
+  const res = await post<{ languages: typeof languages }, { status: string; languages: typeof languages }>('/api/profile/languages', { languages })
+  return res.languages
+}
+
 export async function saveHebrewForm(value: HebrewForm): Promise<void> {
   await post<{ value: HebrewForm }, { status: string }>('/api/profile/hebrew-form', { value })
 }

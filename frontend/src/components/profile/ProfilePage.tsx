@@ -2,7 +2,8 @@
 
 // The Profile page (docs/redesign-plan-2026-11.md §6, mockup approved by Ron
 // 2026-11-27). Everything the user sees here is what Ariel knows about them,
-// and every change goes through Ariel: there are no edit forms on this page.
+// and every change goes through Ariel. The one exception is languages, a
+// short fixed list edited in place (founder, 2026-12-04): every CV prints it.
 //
 // Motion follows the Apple design skill: the side panel is a parallel,
 // non-blocking surface (no scrim) that enters and leaves from the inline end
@@ -17,10 +18,12 @@ import { useChat } from '@/contexts/ChatContext'
 import { useAuth } from '@/contexts/AuthContext'
 import { Button, buttonClasses } from '@/components/ui/Button'
 import { SparkIcon, XIcon, CheckIcon, ChevIcon, PinIcon, MailIcon } from '@/components/icons'
-import { fetchProfileView, fetchRolePreferences, fetchAbout, fetchTrustScore, type AboutAnswers, type RoleSeniorityItem } from '@/lib/api'
+import { fetchProfileView, fetchRolePreferences, fetchAbout, fetchTrustScore, saveLanguages, type AboutAnswers, type RoleSeniorityItem } from '@/lib/api'
 import type { TrustProfileEntity } from '@/lib/apiTypes'
 import { resolveDisplayName } from '@/lib/nameUtils'
 import { CompanyLogo } from '@/components/ui/CompanyLogo'
+import { LanguagesAnswer } from '@/components/LanguagesAnswer'
+import { LANGUAGE_LEVELS, languagesComplete, parseLanguageRows } from '@/lib/languagesAnswer'
 import {
   capabilityDomains, companyEntries, latestRole, knowledgeTopics, militaryService, periodYears, roleFamilies, round1,
   type CapabilityDomain, type Check, type ProfileView, type Topic, type TopicId,
@@ -433,7 +436,7 @@ function Experience({ view }: { view: ProfileView }) {
 
 // ── §5 Education, service and languages ───────────────────────────────────────
 
-function Education({ view }: { view: ProfileView }) {
+function Education({ view, onSaved }: { view: ProfileView; onSaved: () => void }) {
   const { t } = useI18n()
   const P = t.profile
   const army = militaryService(view.experience)
@@ -462,17 +465,81 @@ function Education({ view }: { view: ProfileView }) {
             </div>
           )) : none}
         </div>
-        <div className={mini}>
-          <h3 className="mb-3 text-[15px] font-semibold text-slate-500">{P.languages}</h3>
-          {view.languages.length ? view.languages.map((l, i) => (
-            <div key={i} className={`${it} flex items-center justify-between gap-2.5`}>
-              <b dir="auto" className="text-[15.5px] font-semibold text-slate-900">{l.language}</b>
-              {l.level && <span dir="auto" className="text-[13px] px-2.5 py-0.5 rounded-full bg-teal-600/10 text-ja-inkDeep font-medium">{l.level}</span>}
-            </div>
-          )) : none}
-        </div>
+        <Languages languages={view.languages} onSaved={onSaved} mini={mini} it={it} none={none} />
       </div>
     </section>
+  )
+}
+
+// Languages are edited here directly: a short list from five fixed levels,
+// quicker to pick than to tell Ariel, and printed on every CV.
+function Languages({ languages, onSaved, mini, it, none }: {
+  languages: ProfileView['languages']
+  onSaved:   () => void
+  mini:      string
+  it:        string
+  none:      React.ReactNode
+}) {
+  const { t } = useI18n()
+  const P = t.profile
+  const levels = t.applier.lang_levels as Record<string, string>
+  const [draft, setDraft] = useState<string | null>(null)
+  const [state, setState] = useState<'idle' | 'busy'>('idle')
+  const [error, setError] = useState(false)
+  const levelLabel = (level: string) => levels[LANGUAGE_LEVELS.find(l => l.toLowerCase() === level.toLowerCase()) ?? ''] ?? level
+
+  const start = () => {
+    // A level the CV wrote in its own words is left blank to pick again.
+    const rows = languages.map(l => ({ language: l.language, level: LANGUAGE_LEVELS.find(x => x.toLowerCase() === l.level.toLowerCase()) ?? '' }))
+    setDraft(rows.length ? JSON.stringify(rows) : '')
+    setError(false)
+  }
+  const save = async () => {
+    if (draft === null) return
+    setState('busy'); setError(false)
+    try {
+      await saveLanguages(parseLanguageRows(draft).filter(r => r.language.trim()))
+      setDraft(null)
+      onSaved()
+    } catch {
+      setError(true)
+    } finally {
+      setState('idle')
+    }
+  }
+
+  return (
+    // While editing, the card takes the whole row: a third is too narrow for a name and a level.
+    <div className={`${mini} ${draft !== null ? 'md:col-span-3' : ''}`}>
+      <div className="mb-3 flex items-center justify-between gap-2">
+        <h3 className="text-[15px] font-semibold text-slate-500">{P.languages}</h3>
+        {draft === null && (
+          <button
+            type="button"
+            onClick={start}
+            aria-label={P.lang_edit_label}
+            className="text-[14px] font-medium text-teal-700 underline underline-offset-[3px] decoration-teal-700/35"
+          >
+            {P.lang_edit}
+          </button>
+        )}
+      </div>
+      {draft !== null ? (
+        <div className="flex flex-col gap-3 max-w-[560px]">
+          <LanguagesAnswer value={draft} onChange={setDraft} disabled={state === 'busy'} size="md" />
+          {error && <p role="alert" className="text-[14px] text-red-700">{P.lang_save_failed}</p>}
+          <div className="flex flex-wrap gap-2">
+            <Button size="sm" state={state} disabled={!languagesComplete(draft) || state === 'busy'} onClick={() => void save()}>{P.lang_save}</Button>
+            <Button size="sm" variant="quiet" disabled={state === 'busy'} onClick={() => setDraft(null)}>{P.lang_cancel}</Button>
+          </div>
+        </div>
+      ) : languages.length ? languages.map((l, i) => (
+        <div key={i} className={`${it} flex items-center justify-between gap-2.5`}>
+          <b dir="auto" className="text-[15.5px] font-semibold text-slate-900">{l.language}</b>
+          {l.level && <span dir="auto" className="text-[13px] px-2.5 py-0.5 rounded-full bg-teal-600/10 text-ja-inkDeep font-medium">{levelLabel(l.level)}</span>}
+        </div>
+      )) : none}
+    </div>
   )
 }
 
@@ -699,7 +766,7 @@ export function ProfilePage({ userId }: { userId: string }) {
                 onPick={(entity, domain) => setPanel({ type: 'skill', entity, domain })}
               />
               <Experience view={data.view} />
-              <Education view={data.view} />
+              <Education view={data.view} onSaved={() => void load()} />
             </>
           )}
         </div>

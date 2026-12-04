@@ -843,6 +843,11 @@ export const he = {
     military: 'שירות צבאי',
     languages: 'שפות',
     none_yet: 'עוד אין',
+    lang_edit: 'עריכה',
+    lang_edit_label: 'עריכת השפות',
+    lang_save: 'שמירה',
+    lang_cancel: 'ביטול',
+    lang_save_failed: 'לא הצלחנו לשמור את השפות. אפשר לנסות שוב.',
     section_prompts: {
       card: 'אני רוצה לעדכן את הכרטיס בפרופיל שלי: התפקידים שמעניינים אותי או פרטי הקשר.',
       summary: 'אני רוצה לשנות את התקציר בפרופיל שלי.',

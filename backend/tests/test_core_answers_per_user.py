@@ -127,3 +127,30 @@ def test_languages_answer_typed_as_text():
         {"language": "Hebrew", "level": "Native"}, {"language": "English", "level": "Fluent"},
         {"language": "French", "level": ""}]
     assert up.parse_languages_answer("") == [] and up.parse_languages_answer("[]") == []
+
+
+# ── Profile page: POST /api/profile/languages ────────────────────────────────
+
+async def test_profile_page_replaces_the_languages(uid):
+    from backend.api.deps import CurrentUser
+    from backend.api.routes.profile import LanguagesRequest, update_languages
+    up.save_user_languages(uid, '[{"language": "Hebrew", "level": "Native"}]')
+    req = LanguagesRequest(languages=[{"language": "English", "level": "fluent"},
+                                      {"language": "Hebrew", "level": "Native"}])
+    res = await update_languages(req, user=CurrentUser(user_id=uid))
+    assert res["languages"] == [{"language": "English", "level": "Fluent"},
+                                {"language": "Hebrew", "level": "Native"}]
+    assert up.get_profile(uid)["languages"] == res["languages"]
+
+
+async def test_profile_page_rejects_a_language_without_a_level(uid):
+    from fastapi import HTTPException
+    from pydantic import ValidationError
+    from backend.api.deps import CurrentUser
+    from backend.api.routes.profile import LanguagesRequest, update_languages
+    with pytest.raises(HTTPException):
+        await update_languages(LanguagesRequest(languages=[{"language": "French", "level": "a bit"}]),
+                               user=CurrentUser(user_id=uid))
+    with pytest.raises(ValidationError):
+        LanguagesRequest(languages=[])
+    assert up.get_profile(uid)["languages"] == []
