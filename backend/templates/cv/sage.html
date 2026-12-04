@@ -26,9 +26,9 @@ html, body {
   width: 210mm; height: 297mm; overflow: hidden; display: flex; flex-direction: column;
   /* The side column's colour is painted on the page, so it reaches the
      bottom even when the content is short or scaled down to fit. */
-  background: linear-gradient(to right, #DCE4D8 182pt, #fff 182pt);
+  background: linear-gradient(to right, #DCE4D8 200pt, #fff 200pt);
 }
-[dir="rtl"] .page { background: linear-gradient(to left, #DCE4D8 182pt, #fff 182pt); }
+[dir="rtl"] .page { background: linear-gradient(to left, #DCE4D8 200pt, #fff 200pt); }
 
 .header {
   flex-shrink: 0; background: #DCE4D8; padding: 40pt 36pt 14pt 36pt;
@@ -38,15 +38,28 @@ html, body {
 [dir="rtl"] .header { padding: 40pt 36pt 14pt 36pt; }
 .hdr-name { grid-column: 1; font-family: "Bona Nova", Georgia, serif; font-size: 20pt; font-weight: 700; line-height: 1.05; color: #25352A; }
 .hdr-title { grid-column: 1; margin-top: 5pt; font-size: 10.5pt; font-weight: 700; color: #4E6B54; }
-.hdr-contact { grid-column: 2; grid-row: 1 / span 2; text-align: end; font-size: 9.5pt; line-height: 1.6; color: #2C3A2F; }
-.contact-line { display: block; unicode-bidi: plaintext; }
+/* Contact details head the side column, above skills and languages (founder,
+   2026-12-04), on an English CV: body text, not a page header or footer
+   (rule ג14), and all three extractors we test read every line intact. On a
+   Hebrew CV they stay in the header: in the side column two of the three
+   glued them to the summary line beside them (docs/research/12). A line too
+   long for the column also moves the block to the header: an email must
+   never break across lines. Each line keeps its own direction (an email
+   inside a Hebrew CV), and all of them align to the same side. */
+.side-contact { font-size: 9.5pt; line-height: 1.6; color: #2C3A2F; }
+.contact-line { display: block; white-space: nowrap; unicode-bidi: plaintext; text-align: left; }
+[dir="rtl"] .contact-line { text-align: right; }
+.header .side-contact { grid-column: 2; grid-row: 1 / span 2; align-self: end; }
+.header .side-contact .sec-title { display: none; }
+.header .contact-line { text-align: right; }
+[dir="rtl"] .header .contact-line { text-align: left; }
 
 .body {
   flex: 1; min-height: 0;
-  display: grid; grid-template-columns: 182pt 1fr; grid-template-areas: "aside main"; align-items: start;
+  display: grid; grid-template-columns: 200pt 1fr; grid-template-areas: "aside main"; align-items: start;
 }
 .main { grid-area: main; padding: 12pt 26pt 36pt; padding-inline-end: 36pt; }
-.aside { grid-area: aside; padding: 14pt 18pt 36pt; padding-inline-start: 36pt; font-size: 10pt; }
+.aside { grid-area: aside; padding: 14pt 14pt 36pt; padding-inline-start: 36pt; font-size: 10pt; }
 .main-sec, .side-sec { margin-top: 10pt; }
 .main > :first-child, .aside > :first-child { margin-top: 0; }
 
@@ -61,7 +74,7 @@ html, body {
 .entry-hdr { display: flex; justify-content: space-between; align-items: baseline; gap: 10pt; }
 .entry-meta { flex: 1; min-width: 0; }
 .entry-role { display: inline; font-size: 10.8pt; font-weight: 700; color: #25352A; }
-.entry-company { display: inline; margin-inline-start: 6pt; padding-inline-start: 6pt; border-inline-start: 1pt solid currentColor; font-weight: 500; color: #4E6B54; }
+.entry-company { display: inline;  font-weight: 500; color: #4E6B54; }
 .entry-dates { flex-shrink: 0; white-space: nowrap; font-variant-numeric: tabular-nums; color: #4E6B54; font-weight: 700; font-size: 9.5pt; }
 .bullets { margin-top: 2pt; padding-inline-start: 12pt; }
 .bullets li { margin-top: 1pt; }
@@ -70,7 +83,7 @@ html, body {
 .edu-entry { margin-top: 6pt; }
 .sec-title + .edu-entry { margin-top: 0; }
 .edu-degree { display: inline; font-size: 10.8pt; font-weight: 700; color: #25352A; }
-.edu-institution { display: inline; margin-inline-start: 6pt; padding-inline-start: 6pt; border-inline-start: 1pt solid currentColor; font-weight: 500; color: #4E6B54; }
+.edu-institution { display: inline;  font-weight: 500; color: #4E6B54; }
 /* Title and company sit on one line; each keeps its own text direction so
    a Hebrew title ending in English ("מנהל/ת Product") does not run into an
    English company name with the separator landing inside the title. */
@@ -88,6 +101,13 @@ html, body {
    breaking inside (rule ג15: an ATS reads the full name); a name longer than
    the whole line still wraps. */
 .entry-company, .edu-institution { display: inline-block; max-width: 100%; }
+
+/* The bar between role and company sits at the end of the role, so a company
+   that moves to the next line starts the line, never after a bar (founder,
+   2026-12-04). No bar when there is no company. */
+.entry-role:has(+ .entry-company:not(:empty)), .edu-degree:has(+ .edu-institution:not(:empty)) {
+  margin-inline-end: 6pt; padding-inline-end: 6pt; border-inline-end: 1pt solid currentColor;
+}
 </style>
 </head>
 <body>
@@ -95,12 +115,6 @@ html, body {
   <header class="header">
     <h1 class="hdr-name">{{name}}</h1>
     <div class="hdr-title">{{title}}</div>
-    <div class="hdr-contact">
-      <span class="contact-line">{{email}}</span>
-      {{phone_line}}
-      <span class="contact-line">{{linkedin}}</span>
-      {{location_line}}
-    </div>
   </header>
 
   <div class="body">
@@ -121,6 +135,13 @@ html, body {
       {{military_after_education}}
     </main>
     <aside class="aside">
+      <div class="side-sec side-contact">
+        <h2 class="sec-title">{{sec_contact}}</h2>
+        <span class="contact-line">{{email}}</span>
+        {{phone_line}}
+        <span class="contact-line">{{linkedin}}</span>
+        {{location_line}}
+      </div>
       {{skills_section}}
       {{languages_section}}
       {{military_section}}
@@ -129,6 +150,14 @@ html, body {
   </div>
 </div>
 <script>
+(document.fonts ? document.fonts.ready : Promise.resolve()).then(function () {
+  var c = document.querySelector('.side-contact');
+  if (!c) return;
+  var tooLong = [].some.call(c.querySelectorAll('.contact-line'), function (l) {
+    return l.scrollWidth > l.clientWidth + 1;
+  });
+  if (tooLong || document.documentElement.dir === 'rtl') document.querySelector('.header').appendChild(c);
+});
 {{fit_script}}
 </script>
 </body>

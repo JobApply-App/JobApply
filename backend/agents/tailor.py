@@ -1890,14 +1890,8 @@ def _output_language_directive(cv_locale: str) -> str:
         f"order, with dates and honors exactly as given — only the wording of the "
         f"degree and institution changes. This overrides 'copy exactly from "
         f"profile' for those two fields.\n"
-        + (
-            "COMPANY NAMES: a company's established Hebrew name when Israelis know "
-            "it by one (\"Bank Leumi\" is \"בנק לאומי\"); a company with no "
-            "Hebrew name keeps its name as written.\n"
-            if language == "Hebrew" else ""
-        )
-        + f"KEEP IN THEIR ORIGINAL FORM, untranslated and untransliterated: "
-        f"{'' if language == 'Hebrew' else 'company and employer names, '}product and project names, technology and tool names "
+        f"KEEP IN THEIR ORIGINAL FORM, untranslated and untransliterated: company "
+        f"and employer names, product and project names, technology and tool names "
         f"(Jira, Salesforce, SQL), certification names, and the contact block. "
         f"These are proper nouns an applicant tracking system matches literally.\n"
         f"Keep the JSON structure, all field names and all field-length limits "

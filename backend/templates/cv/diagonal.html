@@ -49,7 +49,7 @@ html, body {
 .entry-hdr { display: flex; justify-content: space-between; align-items: baseline; gap: 12pt; }
 .entry-meta { flex: 1; min-width: 0; }
 .entry-role { display: inline; font-size: 11pt; font-weight: 700; color: #831843; }
-.entry-company { display: inline; margin-inline-start: 6pt; padding-inline-start: 6pt; border-inline-start: 1pt solid currentColor; font-weight: 500; color: #3F2A33; }
+.entry-company { display: inline;  font-weight: 500; color: #3F2A33; }
 .entry-dates { flex-shrink: 0; white-space: nowrap; font-variant-numeric: tabular-nums; color: #C2410C; font-weight: 700; font-size: 9.5pt; }
 .bullets { margin-top: 2pt; padding-inline-start: 13pt; }
 .bullets li { margin-top: 1pt; }
@@ -58,7 +58,7 @@ html, body {
 .edu-entry { margin-top: 6pt; }
 .sec-title + .edu-entry { margin-top: 0; }
 .edu-degree { display: inline; font-size: 11pt; font-weight: 700; color: #831843; }
-.edu-institution { display: inline; margin-inline-start: 6pt; padding-inline-start: 6pt; border-inline-start: 1pt solid currentColor; font-weight: 500; color: #3F2A33; }
+.edu-institution { display: inline;  font-weight: 500; color: #3F2A33; }
 /* Title and company sit on one line; each keeps its own text direction so
    a Hebrew title ending in English ("מנהל/ת Product") does not run into an
    English company name with the separator landing inside the title. */
@@ -78,6 +78,13 @@ html, body {
    breaking inside (rule ג15: an ATS reads the full name); a name longer than
    the whole line still wraps. */
 .entry-company, .edu-institution { display: inline-block; max-width: 100%; }
+
+/* The bar between role and company sits at the end of the role, so a company
+   that moves to the next line starts the line, never after a bar (founder,
+   2026-12-04). No bar when there is no company. */
+.entry-role:has(+ .entry-company:not(:empty)), .edu-degree:has(+ .edu-institution:not(:empty)) {
+  margin-inline-end: 6pt; padding-inline-end: 6pt; border-inline-end: 1pt solid currentColor;
+}
 </style>
 </head>
 <body>

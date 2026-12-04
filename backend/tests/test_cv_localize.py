@@ -66,13 +66,9 @@ async def test_a_version_that_drops_a_bullet_or_renames_a_company_is_rejected(mo
     dropped = _hebrew(CV)
     dropped["experience"][0]["bullets"].pop()
     assert validate_localization(CV, dropped).startswith("structure")
-    # A company may take its Hebrew name (founder, 2026-12-04); the prompt,
-    # not this check, keeps a name with no Hebrew form as written.
-    hebrew_name = _hebrew(CV)
-    hebrew_name["experience"][0]["company"] = "גו-אאוט"
-    assert validate_localization(CV, hebrew_name) is None
+    # A company keeps its name, in Hebrew too (founder, 2026-12-04).
     renamed = _hebrew(CV)
-    renamed["experience"][0]["company"] = "Another Company Ltd"
+    renamed["experience"][0]["company"] = "גו-אאוט"
     assert validate_localization(CV, renamed) == "companies changed"
 
 

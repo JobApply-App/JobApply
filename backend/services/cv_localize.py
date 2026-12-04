@@ -94,10 +94,10 @@ FIELDS
 Israel uses in English, keep that term inside it ("מומחה/ית הטמעה \
 טכנולוגית", "ראש צוות Customer Success").
 - experience[].role: Hebrew, same rule.
-- experience[].company: the company's established Hebrew name when Israelis \
-know it by one ("Bank Leumi" → "בנק לאומי", "Mizrahi Tefahot" → "מזרחי \
-טפחות"); a company with no Hebrew name stays exactly as written. Never \
-transliterate a name that has no Hebrew form.
+- experience[].company: exactly as written. A model cannot tell a company's \
+real Hebrew name from a guess ("Zariz Deliveries" became "זריז הפצות"), and \
+a wrong employer name on a CV is worse than an English one (founder, \
+2026-12-04).
 - education[].degree: Hebrew with the degree letters ("תואר ראשון (B.A.) \
 במנהל עסקים וחדשנות דיגיטלית"). education[].institution: the institution's \
 Hebrew name when it has one ("אוניברסיטת רייכמן", "הטכניון"); a foreign \
@@ -125,8 +125,7 @@ machine-written Hebrew. Use a comma, a colon, a plain hyphen or two sentences.
 OUTPUT
 Return ONLY the same JSON object with the same keys, the same number of \
 roles, bullets, degrees and skill groups, in the same order. Change wording \
-only: every number, date and URL stays exactly as it is, and a company name \
-changes only to its Hebrew name. \
+only: every number, date, company name and URL stays exactly as it is. \
 Write Hebrew acronyms with the gershayim ״ (צה״ל, בע״מ), never a plain \
 double quote, which breaks the JSON.\
 """
@@ -180,12 +179,9 @@ def validate_localization(before: dict, after: dict) -> Optional[str]:
     if _shape(before) != _shape(after):
         return f"structure changed {_shape(before)} -> {_shape(after)}"
     fb, fa = _facts(before), _facts(after)
-    if fb["dates"] != fa["dates"]:
-        return "dates changed"
-    # A company may take its Hebrew name, never another Latin one.
-    for b, a in zip(fb["companies"], fa["companies"]):
-        if a != b and not _HEBREW.search(a):
-            return "companies changed"
+    for key in ("companies", "dates"):
+        if fb[key] != fa[key]:
+            return f"{key} changed"
     if fb["numbers"] != fa["numbers"]:
         lost = sorted(set(fb["numbers"]) - set(fa["numbers"]))
         added = sorted(set(fa["numbers"]) - set(fb["numbers"]))

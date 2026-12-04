@@ -229,15 +229,78 @@ def test_name_suggestion_failure_leaves_the_field_empty(monkeypatch):
     assert asyncio.run(cv_localize.suggest_hebrew_name("Maya Dabush")) == ""
 
 
-# ── Company names may take their Hebrew name, nothing else ───────────────────
+# ── Company names stay as written ────────────────────────────────────────────
 
 def _cv(company):
     return {"experience": [{"company": company, "dates": "2020 - 2022", "bullets": ["a"]}]}
 
 
-def test_localization_may_give_a_company_its_hebrew_name():
-    assert cv_localize.validate_localization(_cv("Bank Leumi"), _cv("בנק לאומי")) is None
+@pytest.mark.parametrize("after", ["זריז הפצות", "Zariz Deliveries Ltd"])
+def test_localization_never_renames_a_company(after):
+    assert cv_localize.validate_localization(_cv("Zariz Deliveries"), _cv(after)) == "companies changed"
 
 
-def test_localization_may_not_rename_a_company_in_english():
-    assert cv_localize.validate_localization(_cv("Telnora"), _cv("Telnora Ltd")) == "companies changed"
+# ── Layout: contact details and the role | company bar (2026-12-04) ──────────
+
+def _page_state(cv, template_id, locale, contact):
+    """Where the contact block ended up, how its lines align, and which side
+    of role / company the bar is on, as the browser laid the page out."""
+    from playwright.async_api import async_playwright
+
+    async def run():
+        async with async_playwright() as pw:
+            browser = await pw.chromium.launch()
+            page = await browser.new_page()
+            html = pdf_builder.render_html(cv, template_id=template_id, user_id="u1",
+                                           contact=contact, cv_locale=locale)
+            await page.set_content(html, wait_until="networkidle")
+            await page.wait_for_function("document.documentElement.hasAttribute('data-fit-scale')")
+            state = await page.evaluate("""() => {
+              const lines = [...document.querySelectorAll('.contact-line')].filter(l => l.textContent.trim());
+              const role = document.querySelector('.entry-role'), company = document.querySelector('.entry-company');
+              return {
+                inSide: !!document.querySelector('.aside .side-contact'),
+                edges: lines.map(l => { const r = document.createRange(); r.selectNodeContents(l);
+                                        const b = r.getBoundingClientRect(); return [Math.round(b.left), Math.round(b.right)]; }),
+                roleBar: parseFloat(getComputedStyle(role).borderInlineEndWidth),
+                companyBar: parseFloat(getComputedStyle(company).borderInlineStartWidth),
+              };
+            }""")
+            await browser.close()
+            return state
+    return asyncio.run(run())
+
+
+SHORT_CONTACT = {"name": "Maya Dabush", "name_he": "מאיה דבוש", "email": "maya@example.com",
+                 "phone": "050-555-0106", "linkedin": "", "location": "Beer Sheva, Israel"}
+
+
+def test_english_sage_puts_contact_at_the_top_of_the_side_column():
+    state = _page_state(EN_CV, "sage", "en", SHORT_CONTACT)
+    assert state["inSide"]
+    assert len({left for left, _ in state["edges"]}) == 1, state["edges"]   # all start at the same edge
+
+
+def test_hebrew_sage_keeps_contact_in_the_header_aligned_to_one_side():
+    # In the side column, two of three extractors glued Hebrew contact lines
+    # to the summary line beside them.
+    state = _page_state(HE_CV, "sage", "he", SHORT_CONTACT)
+    assert not state["inSide"]
+    assert len({left for left, _ in state["edges"]}) == 1, state["edges"]
+
+
+def test_a_contact_line_too_long_for_the_column_moves_to_the_header():
+    long_mail = {**SHORT_CONTACT, "email": "maya.dabush.customer.success@example-company.co.il"}
+    assert not _page_state(EN_CV, "sage", "en", long_mail)["inSide"]
+
+
+@pytest.mark.parametrize("template_id", ["midnight", "sage"])
+def test_stacked_contact_lines_align_to_one_side_in_hebrew(template_id):
+    state = _page_state(HE_CV, template_id, "he", SHORT_CONTACT)
+    assert len({left for left, _ in state["edges"]}) == 1, state["edges"]
+
+
+@pytest.mark.parametrize("template_id", [t["id"] for t in pdf_builder.TEMPLATE_REGISTRY])
+def test_the_bar_ends_the_role_not_starts_the_company(template_id):
+    state = _page_state(EN_CV, template_id, "en", SHORT_CONTACT)
+    assert state["roleBar"] > 0 and state["companyBar"] == 0

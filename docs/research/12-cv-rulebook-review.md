@@ -106,8 +106,38 @@ right because their first lines were English. Now, on a Hebrew CV:
 - an open role ends "היום", not "Present";
 - the localization pass writes generic skills in Hebrew even when they are
   job-description keywords (only tool, system and technology names stay in
-  English), and gives a company its established Hebrew name when it has one.
-  A company with no Hebrew name stays as written;
+  English). Company names stay exactly as written: on two fresh CVs the
+  model turned "Zariz Deliveries" into "זריז הפצות", a guess, and no check
+  can tell a guess from a real Hebrew name;
 - a skills label left in English ("Core Skills") becomes Hebrew.
 
 Tests: `backend/tests/test_cv_hebrew_docx.py`.
+
+## Layout rules (Ron, 2026-12-04)
+
+**Role | company.** The bar ends the role ("Customer Success Manager |") and
+a company that does not fit moves to the next line whole, never starting
+with a bar. When both fit, they share one line. Same for degree |
+institution. Every template.
+
+**Contact details in a side column.** Asked: with a design that has a side
+column (Sage), should the contact details head it, above skills and
+languages, and can a parser read them there? Tested on Sage with PyMuPDF,
+pdfminer and pdfplumber, counting the email, phone and LinkedIn lines that
+come out intact:
+
+| Where | English | Hebrew |
+|---|---|---|
+| Header (before) | 3 of 3 extractors | 3 of 3 |
+| Top of the side column | 3 of 3 | 1 of 3: pdfplumber glued each line to the summary line beside it, pdfminer ran them into one string |
+
+So: on an English CV the contact block heads the side column (heading
+"Contact"); on a Hebrew CV it stays in the header. A line longer than the
+column (about 26 characters at 9.5pt, so most `linkedin.com/in/...`
+addresses) moves the whole block to the header, because an email or a URL
+broken across two lines is not read as one. Contact lines stacked in a
+column (Sage, Midnight) all align to the same side; before, each line took
+the direction of its own text, so an English email and a Hebrew city sat on
+opposite sides.
+
+Tests: `backend/tests/test_cv_hebrew_docx.py` (layout section).
