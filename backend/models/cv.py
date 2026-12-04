@@ -59,7 +59,7 @@ from pydantic import (
 LIMITS: dict[str, int] = {
     "target_title":   58,
     "summary":       500,
-    "exp_role":       45,
+    "exp_role":       60,   # raised from 45 — "Team Manager - Partnerships & Customer Success" (46) lost its last word (2026-12-04)
     "exp_company":    35,
     "exp_dates":      22,
     "exp_bullet":    110,   # one printed line: ~100 chars in 5 of 6 templates (2026-11-30)
@@ -68,7 +68,7 @@ LIMITS: dict[str, int] = {
     "edu_dates":      20,
     "edu_honors":     60,
     "edu_course":     80,
-    "mil_role":       45,
+    "mil_role":       60,
     "mil_unit":       60,
     "mil_dates":      20,
     "mil_resp":      200,

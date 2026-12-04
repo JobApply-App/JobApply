@@ -414,10 +414,12 @@ def _labels(locale: str) -> dict[str, str]:
 # ── Section HTML builders ─────────────────────────────────────────────────────
 
 def _build_experience(entries: list[dict], L: dict | None = None) -> str:
+    from backend.models.cv import LIMITS
+
     present = (L or _LABELS["en"])["present"]
     parts: list[str] = []
     for exp in entries[:5]:
-        role    = _t(exp.get("role",    ""), 45)
+        role    = _t(exp.get("role",    ""), LIMITS["exp_role"])
         company = _t(exp.get("company", ""), 35)
         dates   = _t(_format_year_range(exp.get("dates", ""), present), 22)
         bullets_html = "".join(
@@ -587,8 +589,10 @@ def _build_military_main(mil: dict | None, L: dict | None = None) -> str:
     """
     if not mil or not mil.get("role_title"):
         return ""
+    from backend.models.cv import LIMITS
+
     L = L or _LABELS["en"]
-    role  = _t(mil.get("role_title", ""), 45)
+    role  = _t(mil.get("role_title", ""), LIMITS["mil_role"])
     unit  = _t(mil.get("unit_type",  ""), 60)
     dates = _t(_format_year_range(mil.get("dates", ""), L["present"]), 20)
     responsibilities = [str(r).strip() for r in (mil.get("key_responsibilities") or []) if str(r).strip()]

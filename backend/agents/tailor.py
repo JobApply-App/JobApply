@@ -59,7 +59,7 @@ _LLM_MAX_RETRIES = 1
 _LIM = {
     "title":         58,
     "summary":      500,
-    "exp_role":      45,
+    "exp_role":      60,
     "exp_company":   35,
     "exp_dates":     22,
     "exp_bullet":   110,   # one printed line holds ~100 chars in 5 of 6 templates (Sage ~70); real hired CVs average ~90 (research 06 §33)
@@ -68,7 +68,7 @@ _LIM = {
     "edu_dates":     20,
     "edu_honors":    60,
     "edu_course":    80,
-    "mil_role":      45,
+    "mil_role":      60,
     "mil_unit":      60,   # raised from 40 — "IDF Telecommunication Corps — Hoshen Unit" is 41 chars
     "mil_dates":     20,
     "skill_label":   40,   # mirrors backend/models/cv.py LIMITS
@@ -947,6 +947,9 @@ _DANGLING = frozenset({
 })
 
 
+_TRAILING_JOINER = re.compile(r"(?:\s*(?:&|\band|\bor))+\s*$", re.IGNORECASE)
+
+
 def _clip_word(val: object, limit: int) -> str:
     text = str(val or "")
     if len(text) <= limit:
@@ -1152,7 +1155,10 @@ def _enforce_limits(data: dict) -> dict:
     clamped_cats = []
     for cat in (skills.get("categories") or [])[:4]:
         label = _clip_word(cat.get("label"), _LIM["skill_label"])
-        label = label.rstrip("& ").rstrip("and ").rstrip("or ").strip()
+        # Whole trailing words only. rstrip("and ") strips the LETTERS a, n,
+        # d: "Domain & Product Collaboration" printed as "...Collaborati" (Ron's
+        # CVs, 2026-12-04).
+        label = _TRAILING_JOINER.sub("", label).strip()
         clamped_cats.append({
             "label": label,
             "items": [
