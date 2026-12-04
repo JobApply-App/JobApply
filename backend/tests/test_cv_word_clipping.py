@@ -127,3 +127,29 @@ def test_no_strip_removes_letters_anywhere_in_the_backend():
            for m in call.finditer(line)
            if len(m.group(2)) > 1 and re.search(r"[A-Za-z]", m.group(2))]
     assert bad == []
+
+
+# ── A company name reaches the page whole (Ron's CV, 2026-12-04) ──────────────
+_LONG_COMPANY = "Microsoft x Reichman University x Tel Aviv Museum"   # 49 chars
+
+
+def test_a_long_company_name_survives_the_writer_and_the_pdf():
+    """The 35-char company limit dropped "Tel Aviv Museum" in the writer."""
+    from backend.agents.tailor import _enforce_limits
+    from backend.services.pdf_builder import _t
+    from backend.models.cv import LIMITS
+    cv = _enforce_limits({"experience": [{"role": "Marketing & Product Design Intern",
+                                          "company": _LONG_COMPANY, "dates": "2022 - 2023",
+                                          "bullets": ["Did a thing."]}]})
+    assert cv["experience"][0]["company"] == _LONG_COMPANY
+    assert _t(_LONG_COMPANY, LIMITS["exp_company"]) == _LONG_COMPANY
+
+
+def test_a_copilot_edit_that_restores_a_long_company_name_is_accepted():
+    """The same limit made the schema check reject Ron's Copilot fix."""
+    from backend.services.cv_patch_service import apply_cv_patch
+    cv = {"experience": [{"role": "Intern", "company": "Microsoft x Reichman University x",
+                          "dates": "2022 - 2023", "bullets": ["Did a thing."]}]}
+    res = apply_cv_patch(cv, [{"op": "replace", "path": "/experience/0/company", "value": _LONG_COMPANY}])
+    assert res.ok, res.error
+    assert res.cv_data["experience"][0]["company"] == _LONG_COMPANY

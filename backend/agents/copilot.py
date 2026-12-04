@@ -519,6 +519,11 @@ class CopilotAgent:
                 return {
                     "status":          "rejected",
                     "message":         (
+                        # A field over its length limit is not a vague
+                        # instruction: saying "be more specific" sent the
+                        # user to rephrase an edit that could never pass.
+                        "That edit makes a field longer than the CV allows, so nothing was changed."
+                        if result.error_kind == "invalid_result" else
                         "I couldn't apply that edit safely, so nothing was changed. "
                         "Try naming the section and bullet more specifically."
                     ),

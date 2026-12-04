@@ -60,7 +60,7 @@ _LIM = {
     "title":         58,
     "summary":      500,
     "exp_role":      60,
-    "exp_company":   35,
+    "exp_company":   80,   # mirrors backend/models/cv.py LIMITS
     "exp_dates":     22,
     "exp_bullet":   110,   # one printed line holds ~100 chars in 5 of 6 templates (Sage ~70); real hired CVs average ~90 (research 06 §33)
     "edu_degree":    60,

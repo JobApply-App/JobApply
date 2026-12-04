@@ -423,7 +423,7 @@ def _build_experience(entries: list[dict], L: dict | None = None) -> str:
     parts: list[str] = []
     for exp in entries[:5]:
         role    = _t(exp.get("role",    ""), LIMITS["exp_role"])
-        company = _t(exp.get("company", ""), 35)
+        company = _t(exp.get("company", ""), LIMITS["exp_company"])
         dates   = _t(_format_year_range(exp.get("dates", ""), present), 22)
         bullets_html = "".join(
             f"<li>{_e(str(b or ''))}</li>"
