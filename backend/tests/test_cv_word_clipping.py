@@ -69,3 +69,61 @@ def test_every_word_reaches_the_pdf_whole(monkeypatch):
         tokens = set(text.lower().replace(":", " ").split())   # some templates print labels in capitals
         assert words <= tokens, f'{t["id"]}: missing {sorted(words - tokens)}'
         assert "collaborati " not in text.lower() + " " and "collaborati:" not in text.lower()
+
+
+# ── Every other place that cut text by characters (2026-12-04, second pass) ──
+
+def test_pdf_short_fields_are_cut_at_a_space_never_inside_a_word():
+    """_t() in pdf_builder was text[:limit]: a company or summary that skipped
+    the writer's limits (the Live Editor) printed half a word."""
+    from backend.services.pdf_builder import _t
+    assert _t("Northwind Trading International Holdings", 35) == "Northwind Trading International"
+    assert _t("Supercalifragilisticexpialidocious", 10) == "Supercalifragilisticexpialidocious"
+    assert _t("Short", 35) == "Short"
+
+
+def test_a_long_date_range_keeps_its_end():
+    from backend.agents.tailor import _clip_dates
+    assert _clip_dates("September 2021 - Present", 22) == "2021 - Present"
+    assert _clip_dates("January 2019 - December 2022", 22) == "2019 - 2022"
+    assert _clip_dates("2021 - 2023", 22) == "2021 - 2023"
+
+
+def test_one_word_longer_than_the_limit_is_kept_whole():
+    from backend.agents.tailor import _clip_word
+    assert _clip_word("Interdisciplinarity", 10) == "Interdisciplinarity"
+    assert _clip_word("Data Analyst", 12) == "Data Analyst"
+
+
+@pytest.mark.parametrize("role,company,expected", [
+    ("Data Analyst", "Etta", "Data Analyst at Etta"),
+    ("Data Analyst", "", "Data Analyst"),
+    ("", "Tata", "Tata"),
+    ("", "", "this role"),
+])
+def test_steering_names_the_role_without_eating_letters(role, company, expected):
+    """.strip(" at ") removed the letters a and t from both ends."""
+    from types import SimpleNamespace
+    from backend.services.ariel_steering_service import build_underfill_prompts
+    cv = {"experience": [{"role": role, "company": company, "bullets": ["Did 3 things."]}]}
+    [prompt] = build_underfill_prompts(cv, SimpleNamespace(final_fill=0.1), max_prompts=1)
+    assert f"Your {expected} entry" in prompt.question
+
+
+def test_no_strip_removes_letters_anywhere_in_the_backend():
+    """str.strip("abc") removes the CHARACTERS a, b, c, not the word. A
+    strip/rstrip/lstrip given two or more characters including a letter is
+    that bug (a single one, like rstrip("Z") on a timestamp, is meant)."""
+    import re, subprocess, pathlib
+    root = pathlib.Path(__file__).resolve().parents[2]
+    files = subprocess.run(["git", "ls-files", "backend/*.py"], cwd=root,
+                           capture_output=True, text=True, check=True).stdout.split()
+    files = [f for f in files if "/tests/" not in f]
+    assert len(files) > 100, "the search space is real"
+    call = re.compile(r"""\.[lr]?strip\(\s*(['"])(.*?)\1\s*\)""")
+    bad = [f"{f}:{i}" for f in files
+           for i, line in enumerate((root / f).read_text(errors="ignore").splitlines(), 1)
+           if not line.lstrip().startswith("#")
+           for m in call.finditer(line)
+           if len(m.group(2)) > 1 and re.search(r"[A-Za-z]", m.group(2))]
+    assert bad == []

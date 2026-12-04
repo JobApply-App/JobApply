@@ -79,6 +79,18 @@ LIMITS: dict[str, int] = {
     "volunteering":  120,
 }
 
+
+def clip_at_word(text: str, limit: int) -> str:
+    """Shorten text to at most `limit` characters at a space, never inside a
+    word. A single word longer than the limit is kept whole: a long field is
+    only a log line (normalize_cv), a half word reaches the employer."""
+    text = str(text or "")
+    if len(text) <= limit:
+        return text
+    cut = text[:limit + 1].rfind(" ")
+    return text[:cut].rstrip(" ,;:-|&/") if cut > 0 else text
+
+
 # Sections the LLM must never author — see the module docstring. Stripped from
 # llm_json_schema() so the prompt cannot even suggest inventing them.
 _LLM_EXCLUDED_FIELDS: frozenset[str] = frozenset({"header"})

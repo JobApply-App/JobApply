@@ -935,8 +935,15 @@ LANGUAGE & TONE — ABSOLUTE RULES (violations = disqualification)
 
 # ── Post-hoc limit enforcement ────────────────────────────────────────────────
 
-def _clip(val: object, limit: int) -> str:
-    return str(val or "")[:limit]
+def _clip_dates(val: object, limit: int) -> str:
+    """A date range too long for its field becomes years only, the form the
+    PDF prints anyway. A character cut turned "September 2021 - Present" into
+    "September 2021 - Prese", which the PDF then read as the one year 2021."""
+    text = str(val or "")
+    if len(text) <= limit:
+        return text
+    from backend.services.pdf_builder import _format_year_range
+    return _format_year_range(text) or text
 
 
 _DANGLING = frozenset({
@@ -955,9 +962,10 @@ def _clip_word(val: object, limit: int) -> str:
     if len(text) <= limit:
         result = text
     else:
-        truncated = text[:limit]
-        boundary  = truncated.rfind(" ")
-        result    = truncated[:boundary].rstrip(" .,;:") if boundary > 0 else truncated
+        # limit + 1: a word that ends exactly at the limit is kept. One word
+        # longer than the limit stays whole rather than reaching the page cut.
+        boundary  = text[:limit + 1].rfind(" ")
+        result    = text[:boundary].rstrip(" .,;:") if boundary > 0 else text
     for _ in range(3):
         last = result.rsplit(" ", 1)
         if len(last) == 2 and last[-1].lower().rstrip(".,;:") in _DANGLING:
@@ -1110,7 +1118,7 @@ def _enforce_limits(data: dict) -> dict:
         clamped_exp.append({
             "role":    _clip_word(e.get("role"),    _LIM["exp_role"]),
             "company": _clip_word(e.get("company"), _LIM["exp_company"]),
-            "dates":   _clip(e.get("dates"),        _LIM["exp_dates"]),
+            "dates":   _clip_dates(e.get("dates"),        _LIM["exp_dates"]),
             # Bullets: no hard character slicing — let the LLM own length.
             # Hard slicing produces mid-word truncation ("writing technica…").
             # _LIM["exp_bullet"] is a prompt guideline only; if the LLM
@@ -1127,7 +1135,7 @@ def _enforce_limits(data: dict) -> dict:
         clamped_edu.append({
             "degree":      _clip_word(e.get("degree"),      _LIM["edu_degree"]),
             "institution": _clip_word(e.get("institution"), _LIM["edu_inst"]),
-            "dates":       _clip(e.get("dates"),             _LIM["edu_dates"]),
+            "dates":       _clip_dates(e.get("dates"),             _LIM["edu_dates"]),
             "honors":      _clip_word(e.get("honors"),      _LIM["edu_honors"]),
             "coursework":  _clip_word(e.get("coursework"),  _LIM["edu_course"]),
         })
@@ -1138,7 +1146,7 @@ def _enforce_limits(data: dict) -> dict:
         data["military_service"] = {
             "role_title": _clip_word(mil.get("role_title"), _LIM["mil_role"]),
             "unit_type":  _clip_word(mil.get("unit_type"),  _LIM["mil_unit"]),
-            "dates":      _clip(mil.get("dates"),           _LIM["mil_dates"]),
+            "dates":      _clip_dates(mil.get("dates"),           _LIM["mil_dates"]),
             # Not clipped as a block: each line is an independent scope
             # statement, and truncating the list mid-way is better than
             # truncating one line mid-sentence.

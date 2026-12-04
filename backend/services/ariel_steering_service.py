@@ -681,7 +681,9 @@ def build_underfill_prompts(
 
         role = str(exp.get("role") or "").strip()
         company = str(exp.get("company") or "").strip()
-        where = f"{role} at {company}".strip(" at ") or "this role"
+        # Join only what is there: .strip(" at ") strips the letters a and t,
+        # so "Data Analyst" lost its "t" and a company "Etta" became "Ett".
+        where = " at ".join(p for p in (role, company) if p) or "this role"
 
         # Ask about what the existing bullets conspicuously lack: a number.
         has_metric = any(re.search(r"\d", b or "") for b in bullets)
