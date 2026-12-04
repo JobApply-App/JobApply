@@ -17,10 +17,10 @@ html, body {
   font-family: "Arimo", Arial, "Helvetica Neue", Helvetica, sans-serif; font-size: 10pt; line-height: 1.36;
   color: #000; -webkit-print-color-adjust: exact; print-color-adjust: exact;
 }
-.page { width: 210mm; height: 297mm; overflow: hidden; display: flex; flex-direction: column; padding: 32pt 40pt 24pt; }
+.page { width: 210mm; height: 297mm; overflow: hidden; display: flex; flex-direction: column; padding: 40pt 40pt 36pt; }
 
 .header { flex-shrink: 0; margin-bottom: 12pt; }
-.hdr-name { font-size: 22pt; font-weight: 700; line-height: 1.1; }
+.hdr-name { font-size: 20pt; font-weight: 700; line-height: 1.1; }
 .hdr-title { margin-top: 3pt; font-size: 12pt; }
 .hdr-contact { margin-top: 5pt; font-size: 10pt; }
 .contact-line { display: inline; unicode-bidi: plaintext; }
@@ -69,6 +69,10 @@ html, body {
 .vol-text { line-height: 1.42; }
 
 [dir="rtl"] .sec-title { text-transform: none; letter-spacing: 0; font-size: 11.5pt; }
+/* A company or institution name moves to the next line whole rather than
+   breaking inside (rule ג15: an ATS reads the full name); a name longer than
+   the whole line still wraps. */
+.entry-company, .edu-institution { display: inline-block; max-width: 100%; }
 </style>
 </head>
 <body>

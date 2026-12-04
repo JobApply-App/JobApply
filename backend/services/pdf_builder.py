@@ -129,31 +129,101 @@ def _resolve_template(template_id: str | None) -> Path:
     return TEMPLATE_PATH
 
 
-# Shrink-to-fit, shared by every cv/*.html template through {{fit_script}}.
-# Scales .body down as a whole when the content is taller than the space
-# left under the header. .body does not clip (min-height:0, overflow
-# visible) so the scaled content is drawn whole; .page clips at A4.
-# Below MIN_SCALE (10pt body text would drop under 8.5pt) it stops shrinking
-# and the bottom is cut off; data-fit-clipped records that so build_pdf
-# can log it instead of failing silently. 0.9 cut off a real 5-role CV in
-# production on 2026-11-29; a slightly smaller page beats a missing bottom.
+# Size-to-fit, shared by every cv/*.html template through {{fit_script}}.
+# Founder's rule of 2026-12-04, from the CV rulebook (rules ג8, ג9):
+#  - Body text is 10pt to 11pt, never outside that range.
+#  - Header and body scale by one factor, so the ratio between body text,
+#    headings, dates and the name never changes. No heading passes 14pt and
+#    the name never passes 22pt; the templates' own sizes keep dates at 9.5pt
+#    or more.
+#  - Space left after the 11pt cap is taken up by line height, then section
+#    spacing, both capped, never by bigger text.
+#  - A CV too long for 10pt loses the last (least relevant) bullet of its
+#    oldest role, down to one bullet a role, then the service bullets. Only
+#    when that is not enough does the text shrink below 10pt (to 8.5pt at
+#    most) rather than cut off a whole section; data-fit-clipped records a
+#    bottom that is still cut off.
+# Runs after the web fonts load, since every measurement depends on them;
+# build_pdf waits for data-fit-scale.
 _FIT_SCRIPT = """(function () {
-  var MIN_SCALE = 0.85;
+function fit() {
+  var BODY_MAX_PT = 11, HEAD_MAX_PT = 14, NAME_MAX_PT = 22, FALLBACK_MIN = 0.85;
+  var LH_STEP = 0.02, LH_MAX_ADD = 0.14, GAP_STEP_PX = 1, GAP_MAX_ADD_PX = 8;
   var root = document.documentElement;
   var body = document.querySelector('.body');
-  if (!body) return;
-  var available = body.clientHeight, needed = body.scrollHeight, scale = 1;
-  if (available > 0 && needed > available) {
-    scale = Math.max(MIN_SCALE, available / needed);
+  if (!body) { root.setAttribute('data-fit-scale', '1'); return; }
+  var pt = function (el) { return parseFloat(getComputedStyle(el).fontSize) * 0.75; };
+  var hdr = [].slice.call(document.querySelectorAll('.hdr-name, .hdr-title, .hdr-contact'));
+  var secs = [].slice.call(body.querySelectorAll('.main-sec, .side-sec'));
+  var secBase = secs.map(function (el) { return parseFloat(getComputedStyle(el).marginTop) || 0; });
+  var baseLh = parseFloat(getComputedStyle(body).lineHeight) / parseFloat(getComputedStyle(body).fontSize) || 1.36;
+
+  // The largest factor that keeps every cap: body 11pt, headings 14pt, name 22pt.
+  var bodyPt = pt(body), headPt = 0, namePt = 0;
+  [].slice.call(body.querySelectorAll('*')).concat(hdr).forEach(function (el) {
+    if (el.classList.contains('hdr-name')) namePt = Math.max(namePt, pt(el));
+    else headPt = Math.max(headPt, pt(el));
+  });
+  var lo = 10 / bodyPt;
+  var hi = Math.max(lo, Math.min(BODY_MAX_PT / bodyPt, HEAD_MAX_PT / (headPt || 1), NAME_MAX_PT / (namePt || 1)));
+
+  var state = { s: 1, lh: 0, gap: 0 };
+  function apply(s, lh, gap) {
+    state = { s: s, lh: lh, gap: gap };
+    hdr.forEach(function (el) { el.style.zoom = s; });
+    body.style.lineHeight = lh ? String(baseLh + lh) : '';
+    secs.forEach(function (el, i) { if (el.previousElementSibling) el.style.marginTop = (secBase[i] + gap) + 'px'; });
+    // The space under the header, measured with the body in its own box.
+    body.style.transform = ''; body.style.width = ''; body.style.flex = ''; body.style.height = '';
+    var available = body.clientHeight;
     body.style.transformOrigin = root.dir === 'rtl' ? 'top right' : 'top left';
-    body.style.transform = 'scale(' + scale + ')';
-    body.style.width = (100 / scale) + '%';
+    body.style.transform = 'scale(' + s + ')';
+    body.style.width = (100 / s) + '%';
     // Grow the box to the content so a panel background (Mint) covers it all.
-    body.style.flex = 'none';
+    body.style.flex = 'none'; body.style.height = 'auto';
+    var needed = body.scrollHeight;
     body.style.height = needed + 'px';
+    return needed * s <= available + 1;
   }
-  root.setAttribute('data-fit-scale', scale.toFixed(3));
-  root.setAttribute('data-fit-clipped', needed * scale > available + 1 ? '1' : '0');
+  // Largest factor in [a, b] that fits, or a when none does.
+  function largest(a, b) {
+    if (apply(b, 0, 0)) return b;
+    for (var i = 0; i < 12; i++) { var m = (a + b) / 2; if (apply(m, 0, 0)) a = m; else b = m; }
+    return a;
+  }
+  function cutOne() {
+    var exp = [].slice.call(body.querySelectorAll('ul.bullets[data-cut="exp"]'));
+    for (var i = exp.length - 1; i >= 0; i--) {
+      if (exp[i].children.length > 1) { exp[i].lastElementChild.remove(); return true; }
+    }
+    var mil = [].slice.call(body.querySelectorAll('ul.bullets[data-cut="mil"]'));
+    for (var j = mil.length - 1; j >= 0; j--) {
+      if (mil[j].children.length) { mil[j].lastElementChild.remove(); return true; }
+    }
+    return false;
+  }
+
+  var cut = 0, fits;
+  if (apply(lo, 0, 0)) {
+    var s = largest(lo, hi);
+    apply(s, 0, 0);
+    if (s >= hi - 0.001) {
+      var lh = 0, gap = 0;
+      while (lh + LH_STEP <= LH_MAX_ADD + 1e-9 && apply(s, lh + LH_STEP, 0)) lh += LH_STEP;
+      while (gap + GAP_STEP_PX <= GAP_MAX_ADD_PX && apply(s, lh, gap + GAP_STEP_PX)) gap += GAP_STEP_PX;
+      apply(s, lh, gap);
+    }
+    fits = true;
+  } else {
+    while (!(fits = apply(lo, 0, 0)) && cutOne()) cut++;
+    if (!fits) fits = apply(largest(lo * FALLBACK_MIN, lo), 0, 0);
+  }
+  root.setAttribute('data-fit-cut', String(cut));
+  root.setAttribute('data-fit-scale', state.s.toFixed(3));
+  root.setAttribute('data-fit-body-pt', (bodyPt * state.s).toFixed(2));
+  root.setAttribute('data-fit-clipped', fits ? '0' : '1');
+}
+(document.fonts && document.fonts.ready ? document.fonts.ready : Promise.resolve()).then(fit, fit);
 })();"""
 
 # ── Contact data — sourced exclusively from the caller's own profile, never
@@ -326,7 +396,7 @@ def _build_experience(entries: list[dict]) -> str:
             f'    </div>'
             f'    <span class="entry-dates">{dates}</span>'
             f'  </div>'
-            f'  <ul class="bullets">{bullets_html}</ul>'
+            f'  <ul class="bullets" data-cut="exp">{bullets_html}</ul>'
             f'</div>'
         )
     return "\n".join(parts)
@@ -486,7 +556,7 @@ def _build_military_main(mil: dict | None, L: dict | None = None) -> str:
     dates = _t(_format_year_range(mil.get("dates", "")), 20)
     responsibilities = [str(r).strip() for r in (mil.get("key_responsibilities") or []) if str(r).strip()]
     resp_html = (
-        f'<ul class="bullets">{"".join(f"<li>{_e(r)}</li>" for r in responsibilities[:3])}</ul>'
+        f'<ul class="bullets" data-cut="mil">{"".join(f"<li>{_e(r)}</li>" for r in responsibilities[:3])}</ul>'
         if responsibilities else ""
     )
     return (
@@ -685,10 +755,21 @@ async def build_pdf(cv_data: dict, output_path: str | Path | None = None,
             raise
         page    = await browser.new_page()
         await page.set_content(html_str, wait_until="networkidle")
+        # The fit script runs once the web fonts have loaded.
+        await page.wait_for_function("document.documentElement.hasAttribute('data-fit-scale')",
+                                     timeout=10_000)
         fit = await page.evaluate(
-            "() => [document.documentElement.getAttribute('data-fit-scale'),"
-            " document.documentElement.getAttribute('data-fit-clipped')]"
+            "() => ['data-fit-scale', 'data-fit-clipped', 'data-fit-cut', 'data-fit-body-pt']"
+            ".map(a => document.documentElement.getAttribute(a))"
         )
+        logger.debug("[pdf_builder] fit: template=%s scale=%s body=%spt cut=%s clipped=%s",
+                     template_id, fit[0], fit[3], fit[2], fit[1])
+        if fit[2] and fit[2] != "0":
+            logger.info("[pdf_builder] CV too long for 10pt text: %s bullet(s) of the oldest roles left out "
+                        "of the PDF: template=%s", fit[2], template_id)
+        if fit[3] and float(fit[3]) < 9.99:
+            logger.warning("[pdf_builder] CV body text below 10pt (%spt) after cutting every bullet it could: "
+                           "template=%s", fit[3], template_id)
         if fit[1] == "1":
             logger.warning("[pdf_builder] CV content cut off at the page bottom: template=%s scale=%s",
                            template_id, fit[0])
