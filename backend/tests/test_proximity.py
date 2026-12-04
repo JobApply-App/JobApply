@@ -109,6 +109,18 @@ async def test_thin_jd_never_gets_it():
     assert near.proximity_delta is None
 
 
+def test_the_api_payload_carries_it():
+    """It moves the total, so the payload must say by how much."""
+    from dataclasses import fields
+
+    from backend.services.match_score_service import MatchScoreResult
+
+    payload = MatchScoreResult(total=70.0, keyword_overlap=0.0, skills_alignment=0.0,
+                               seniority_alignment=0.0, proximity_delta=2.0).as_dict()
+    assert payload["proximity_delta"] == 2.0
+    assert set(payload) == {f.name for f in fields(MatchScoreResult)}
+
+
 def test_home_city_names_are_unique():
     assert len(CITY_BY_NAME) == len(CITIES)
 

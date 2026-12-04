@@ -1,41 +1,21 @@
 """
-Match Score Service — Three-Component Composite Scorer
-======================================================
+Match Score Service
+===================
 
 Architecture
 ------------
-Scoring is split into two phases that map directly to the pipeline stages:
+  compute_local_proxy_score()   <- called in s1 (MatcherAgent)
+  Pure Python, < 1 ms. Scores the job title and seniority against fixed
+  tiers, so a job enters the DB with a score before s2 runs. Counts in the
+  composite only on the thin-JD path (Principle 4).
 
-  Phase A  compute_local_proxy_score()          ← called in s1 (Scraper)
-  ─────────────────────────────────────────────────────────────────────
-  Pure Python, < 1 ms.  Evaluates job title keyword alignment and
-  seniority fit against the candidate's level.  No network calls.
-  Returns a 0-100 float that is stored immediately when a job is
-  saved so the UI shows something useful before s2 runs.
+  compute_match_score_async()   <- called in s2 and by the routes
+  One scorer LLM call (semantic + management, requirement verdicts), the
+  ATS engine, the structural dimensions, culture fit and proximity.
+  finalize_composite() holds the formula; read it there, not here.
 
-  Phase B  compute_full_match_score_async()      ← called in s2 (Sourcing Specialist)
-  ─────────────────────────────────────────────────────────────────────
-  Combines Phase A with two LLM sub-scores via a single claude-haiku call
-  (temperature=0.0 for determinism).  Capability-based weighting (rebalanced
-  to favour semantic/contextual fit over rigid keyword matching):
-
-    30%  Keyword Matching Score   (Phase A local proxy: title + seniority,
-                                    now alias/synonym-aware — see
-                                    _CAPABILITY_ALIASES)
-    70%  LLM Semantic Capability Score, itself an internal split of:
-           50/70 of the bucket → semantic_score   (domain, transferable
-                                                     execution, growth trajectory)
-           20/70 of the bucket → management_score (tooling, methodology,
-                                                     stakeholder management)
-         i.e. the original 50:20 emphasis between the two LLM dimensions
-         is preserved, just rescaled to sum to the new 70% allocation.
-
-  Superseded (2026-11): the local proxy no longer counts once the LLM has read
-  the JD. LLM part = 5/7 × semantic + 2/7 × management; thin JD = 0.30 × local.
-  finalize_composite() holds the current formula.
-
-  Also runs _phase1() for the rich keyword/skills breakdown used by the
-  tag row in the UI (matched_keywords, missing_skills, etc.).
+  _phase1() supplies the keyword/skills breakdown for the UI tag row on
+  every path.
 
 Alias / Synonym Resolution (Phase 1 capability matching)
 ----------------------------------------------------------
@@ -44,18 +24,12 @@ Alias / Synonym Resolution (Phase 1 capability matching)
   "Project Manager" credits a CV that says "Customer Success Team Leader",
   "user stories" credits "PRDs" / "specs", and "B2C clients" credits
   "B2B2C" / "end-users".  This only affects the deterministic Phase 1
-  component — the LLM semantic layer already evaluates capability
-  transferability directly against full CV text and is unaffected.
+  component; the LLM semantic layer is unaffected.
 
-Backwards Compatibility
------------------------
-compute_match_score_async(cv_data, jd_text, run_llm_validation, skill_proficiencies)
-  — preserved signature, used by resumes.py (10+ call sites) and jobs.py.
-  When run_llm_validation=True → full 3-component LLM composite.
-  When run_llm_validation=False → Phase A + Phase 1 pure Python only (fast).
-
-compute_match_score(cv_data, jd_text, …)
-  — synchronous, Phase 1 only (no event loop available).
+run_llm_validation=False
+------------------------
+  compute_match_score_async returns _phase1() alone: no API calls, and its
+  total is on Phase 1's own 40/35/25 scale, not the composite's.
 """
 from __future__ import annotations
 
@@ -68,8 +42,8 @@ import re
 from typing import Any, Optional
 
 from backend.utilities.ai_scrubber import scrub_dict
-from dataclasses import dataclass, field
-from typing import List, Optional
+from dataclasses import asdict, dataclass, field, replace
+from typing import List
 
 from pydantic import BaseModel, Field, ValidationError
 
@@ -362,7 +336,7 @@ class MatchScoreResult:
     # LLM-independent, no cap on length (Principle: no truncation). Addressed
     # by (experience_index, bullet_index), NOT a frontend ParsedBullet.id:
     # that id is a content hash that exists only in the frontend's
-    # web_dashboard/src/lib/cv.ts/cvParser.ts and never crosses the wire (the
+    # frontend/src/lib/cvParser.ts and never crosses the wire (the
     # CvData JSON this service consumes carries bullets as plain strings).
     # The frontend resolves position -> stable id via
     # cv.experience[experience_index].bullets[bullet_index].id when it wants
@@ -385,42 +359,9 @@ class MatchScoreResult:
     legacy_company:       Optional[str]   = None
 
     def as_dict(self) -> dict:
-        return {
-            "total":               self.total,
-            "keyword_overlap":     self.keyword_overlap,
-            "skills_alignment":    self.skills_alignment,
-            "seniority_alignment": self.seniority_alignment,
-            "matched_keywords":    self.matched_keywords,
-            "missing_keywords":    self.missing_keywords,
-            "matched_skills":      self.matched_skills,
-            "missing_skills":      self.missing_skills,
-            "suggestions":         self.suggestions,
-            "llm_validated":       self.llm_validated,
-            "proficiency_notes":   self.proficiency_notes,
-            "local_score":         self.local_score,
-            "semantic_score":      self.semantic_score,
-            "management_score":    self.management_score,
-            "fit_brief":             self.fit_brief,
-            "missing_critical_capabilities": self.missing_critical_capabilities,
-            "ats_score":            self.ats_score,
-            "ats_competency_score": self.ats_competency_score,
-            "knockout_failed":      self.knockout_failed,
-            "knockout_reasons":     self.knockout_reasons,
-            "ats_gaps":             self.ats_gaps,
-            "culture_alignment":    self.culture_alignment,
-            "culture_delta":        self.culture_delta,
-            "culture_category":     self.culture_category,
-            "culture_note":         self.culture_note,
-            "bullet_matches":       self.bullet_matches,
-            "structural_score":     self.structural_score,
-            "hard_skills_score":    self.hard_skills_score,
-            "depth_breadth_score":  self.depth_breadth_score,
-            "domain_context_score": self.domain_context_score,
-            "matched_must_haves":   self.matched_must_haves,
-            "missing_must_haves":   self.missing_must_haves,
-            "equivalent_matches":   self.equivalent_matches,
-            "legacy_company":       self.legacy_company,
-        }
+        # Every field, so a new one can never be left out of the API payload
+        # (proximity_delta was, while it still moved the total).
+        return asdict(self)
 
 
 # ── Internal helpers ──────────────────────────────────────────────────────────
@@ -651,110 +592,6 @@ def _resolve_proficiency(skill: str, proficiencies: dict[str, str]) -> tuple[str
     return "", ""
 
 
-# ── Confidence-Matrix skill scorer ───────────────────────────────────────────
-#
-# Replaces the binary matched/missing check with a graduated, confidence-
-# weighted alternative when the Active Confidence Matrix is populated.
-#
-# Feature-flag pattern: if engine or user_id are None the function returns
-# (None, None, None) and _phase1() falls back to the original binary logic.
-# This keeps the scoring pipeline stable during the rollout period.
-
-def _confidence_weighted_skill_score(
-    jd_skills: list[str],
-    engine,
-    user_id: str | None,
-    max_points: float = 35.0,
-) -> tuple[float | None, list[str] | None, list[str] | None]:
-    """
-    Score the skills_alignment component using confidence scores from
-    profile_entities instead of a binary matched/missing check.
-
-    Algorithm
-    ---------
-    For each JD skill:
-      1. Look up the entity in profile_entities by normalized_name.
-         If not found, try a prefix fuzzy-match (first token of the skill name).
-      2. credit = confidence_score / 100   (0.0–1.0)
-         Missing entity → credit = 0.0
-      3. score = (Σ credit / len(jd_skills)) × max_points
-
-    The display labels include the confidence percentage so the UI can show
-    "sprint prioritization (74%)" rather than a bare boolean match.
-
-    Parameters
-    ----------
-    jd_skills : list[str]
-        Skill phrases extracted from the JD by _extract_jd_skills().
-    engine : sqlalchemy.engine.Engine | None
-        The shared ENGINE from db.py.  None → returns (None, None, None).
-    user_id : str | None
-        Owning user.  None → returns (None, None, None).
-    max_points : float
-        Upper bound of the component (mirrors the binary path's 35 pts).
-
-    Returns
-    -------
-    (score, matched_labels, missing_labels) — or (None, None, None) when
-    the Confidence Matrix is unavailable (feature flag off / no DB).
-    """
-    if not engine or not user_id or not jd_skills:
-        return None, None, None
-
-    try:
-        from sqlalchemy import text as _text
-        matched: list[str] = []
-        missing: list[str] = []
-        credit_sum = 0.0
-
-        with engine.connect() as conn:
-            for skill in jd_skills:
-                normalized = skill.strip().lower().replace(" ", "_").replace("-", "_")
-
-                # Exact normalized match
-                row = conn.execute(
-                    _text(
-                        "SELECT confidence_score FROM profile_entities "
-                        "WHERE user_id = :u AND normalized_name = :n "
-                        "LIMIT 1"
-                    ),
-                    {"u": user_id, "n": normalized},
-                ).fetchone()
-
-                # Prefix fuzzy match (first token, e.g. "sprint" from "sprint_prioritization")
-                if not row:
-                    first_token = normalized.split("_")[0]
-                    if len(first_token) >= 4:
-                        row = conn.execute(
-                            _text(
-                                "SELECT confidence_score FROM profile_entities "
-                                "WHERE user_id = :u AND normalized_name LIKE :pat "
-                                "ORDER BY confidence_score DESC LIMIT 1"
-                            ),
-                            {"u": user_id, "pat": f"%{first_token}%"},
-                        ).fetchone()
-
-                if row and float(row[0]) > 0:
-                    conf   = float(row[0])
-                    credit = conf / 100.0
-                    credit_sum += credit
-                    matched.append(f"{skill} ({conf:.0f}%)")
-                else:
-                    missing.append(skill)
-
-        denom = max(len(jd_skills), 1)
-        score = round((credit_sum / denom) * max_points, 1)
-        return score, matched, missing
-
-    except Exception as exc:
-        logger.warning(
-            "match_score: _confidence_weighted_skill_score failed (%s) — "
-            "falling back to binary skill check",
-            exc,
-        )
-        return None, None, None
-
-
 # ── Bullet-level skills-gap mapping ───────────────────────────────────────────
 
 def _map_bullet_matches(
@@ -815,12 +652,6 @@ def _phase1(
     cv_data: dict,
     jd_text: str,
     skill_proficiencies: dict[str, str] | None = None,
-    # ── Confidence Matrix integration (optional) ─────────────────────────────
-    # When both are provided, the skills_alignment component uses verified
-    # confidence scores instead of binary matching.  Pass None (default) to
-    # keep the original behaviour during the rollout period.
-    cm_engine=None,      # sqlalchemy.engine.Engine from db.ENGINE
-    cm_user_id: str | None = None,
 ) -> MatchScoreResult:
     """
     Pure Python scoring — no network calls, < 5 ms for typical inputs.
@@ -830,7 +661,7 @@ def _phase1(
 
     Components:
       keyword_overlap     0-40 pts
-      skills_alignment    0-35 pts  (confidence-weighted when cm_engine + cm_user_id set)
+      skills_alignment    0-35 pts
       seniority_alignment 0-25 pts
     """
     exp_text = _cv_experience_text(cv_data)
@@ -878,70 +709,51 @@ def _phase1(
     # ── Component 2: Skills Alignment (35 pts) ────────────────────────────────
     jd_skills  = _extract_jd_skills(jd_text)
 
-    # ── Confidence Matrix path (active when cm_engine + cm_user_id supplied) ──
-    # This replaces the binary matched/missing check with a graduated score
-    # derived from the user's verified confidence in each skill.
-    _cm_score, _cm_matched, _cm_missing = _confidence_weighted_skill_score(
-        jd_skills, cm_engine, cm_user_id
-    )
-    if _cm_score is not None:
-        # Confidence Matrix available — use its output directly.
-        score_2        = _cm_score
-        matched_skills = _cm_matched or []
-        missing_skills = _cm_missing or []
-        logger.debug(
-            "match_score Phase1 Component2: confidence-matrix path "
-            "score=%.1f matched=%d missing=%d",
-            score_2, len(matched_skills), len(missing_skills),
-        )
-    else:
-        # ── Binary fallback (original behaviour) ─────────────────────────────
-        cv_skills  = _extract_cv_skills(cv_data)
-        cv_skill_tokens: set[str] = {
-            tok for cs in cv_skills
-            for tok in cs.split()
-            if len(tok) >= 2 and tok not in _STOPWORDS
-        }
-        skill_targets: list[str] = list(jd_skills)
-        if len(skill_targets) < 3:
-            extra = [kw for kw in sorted(jd_keywords) if kw not in {s.split()[0] for s in skill_targets}]
-            skill_targets = list(jd_skills) + extra
+    cv_skills  = _extract_cv_skills(cv_data)
+    cv_skill_tokens: set[str] = {
+        tok for cs in cv_skills
+        for tok in cs.split()
+        if len(tok) >= 2 and tok not in _STOPWORDS
+    }
+    skill_targets: list[str] = list(jd_skills)
+    if len(skill_targets) < 3:
+        extra = [kw for kw in sorted(jd_keywords) if kw not in {s.split()[0] for s in skill_targets}]
+        skill_targets = list(jd_skills) + extra
 
-        matched_skills: list[str] = []
-        missing_skills: list[str] = []
-        skill_weight_sum = 0.0
+    matched_skills: list[str] = []
+    missing_skills: list[str] = []
+    skill_weight_sum = 0.0
 
-        for js in skill_targets:
-            js_tokens = set(js.split())
-            js_base   = js.split()[0]
-            if not _is_experience_backed(js, exp_text):
-                missing_skills.append(js)
-                continue
-            if any(js == cs for cs in cv_skills):
-                base_weight = 1.0; matched_skills.append(js)
-            elif any(js in cs or cs in js for cs in cv_skills):
-                base_weight = 0.8; matched_skills.append(js)
-            elif js_tokens & cv_skill_tokens:
-                base_weight = 0.6; matched_skills.append(js)
-            elif js in exp_text:
-                base_weight = 0.4; matched_skills.append(js)
-            else:
-                missing_skills.append(js); continue
-            user_level, matched_tok = _resolve_proficiency(js, profs)
-            if user_level and user_level not in ("professional", "unknown"):
-                jd_level      = _detect_jd_requirement_level(js, jd_text)
-                prof_w, label = _proficiency_weight(user_level, jd_level)
-                if label:
-                    note = f"{matched_tok or js_base}: {label}"
-                    if note not in proficiency_notes:
-                        proficiency_notes.append(note)
-                skill_weight_sum += base_weight * prof_w
-            else:
-                skill_weight_sum += base_weight
+    for js in skill_targets:
+        js_tokens = set(js.split())
+        js_base   = js.split()[0]
+        if not _is_experience_backed(js, exp_text):
+            missing_skills.append(js)
+            continue
+        if any(js == cs for cs in cv_skills):
+            base_weight = 1.0; matched_skills.append(js)
+        elif any(js in cs or cs in js for cs in cv_skills):
+            base_weight = 0.8; matched_skills.append(js)
+        elif js_tokens & cv_skill_tokens:
+            base_weight = 0.6; matched_skills.append(js)
+        elif js in exp_text:
+            base_weight = 0.4; matched_skills.append(js)
+        else:
+            missing_skills.append(js); continue
+        user_level, matched_tok = _resolve_proficiency(js, profs)
+        if user_level and user_level not in ("professional", "unknown"):
+            jd_level      = _detect_jd_requirement_level(js, jd_text)
+            prof_w, label = _proficiency_weight(user_level, jd_level)
+            if label:
+                note = f"{matched_tok or js_base}: {label}"
+                if note not in proficiency_notes:
+                    proficiency_notes.append(note)
+            skill_weight_sum += base_weight * prof_w
+        else:
+            skill_weight_sum += base_weight
 
-        skills_denom = max(len(skill_targets), 1)
-        score_2      = round((skill_weight_sum / skills_denom) * 35, 1)
-    # ── end Component 2 ───────────────────────────────────────────────────────
+    skills_denom = max(len(skill_targets), 1)
+    score_2      = round((skill_weight_sum / skills_denom) * 35, 1)
 
     # ── Component 3: Seniority Alignment (25 pts) ─────────────────────────────
     jd_title_block  = jd_text[:200]
@@ -1280,49 +1092,15 @@ management_score  — tooling, methodology, and stakeholder-management fit
 
 def _find_prior_employer(cv_data: dict, target_company: str) -> Optional[str]:
     """
-    Return the first company from cv_data experience whose core name matches
-    the target job's company name (case-insensitive whole-word), or None.
+    The CV company that is the target job's company, or None (Principle 2).
 
-    Scope: compares ONLY against `target_company` (the job's company field),
-    NOT against the full JD body.  Searching the body was the root cause of
-    false positives — e.g. "River" (past restaurant job) matching inside Wolt's
-    JD because the word "river" appeared in the description text.
-
-    Matching rules:
-      • Strips trailing parenthetical / dash suffixes before testing
-        (e.g. "GO-OUT (Startup)" → "GO-OUT").
-      • Uses regex word boundaries (\\b) so "River" does NOT match "Riverside".
-      • re.escape() treats hyphens, dots, etc. as literals, not regex operators.
-      • Minimum core length of 4 characters to skip short abbreviations.
-      • Also a match: both names normalize to the same company_key()
-        ("Wix.com" and "Wix Ltd", "Ness | נס טכנולוגיות" and "Ness"), which
-        the regex misses when the CV's spelling is the longer one. Equality
-        of whole normalized names, never containment, so "River" still does
-        not match "Riverside".
+    One rule for every caller: the scorer prompt, the ATS engine, culture fit
+    and the structural dimensions. It lives in
+    match_dimensions._find_prior_employer, which documents the matching rules
+    (word boundary, never substring: "River" must not match "Riverside").
     """
-    if not target_company or not target_company.strip():
-        return None
-    from backend.services.company_identity import company_key, is_placeholder
-    target_key = company_key(target_company)
-    if is_placeholder(target_key):
-        return None
-
-    for exp in cv_data.get("experience", []):
-        company = (exp.get("company") or "").strip()
-        if target_key and company_key(company) == target_key:
-            return company
-        if len(company) < 4:
-            continue
-        # Strip parenthetical/dash suffixes: "GO-OUT (Startup)" → "GO-OUT"
-        core = re.split(r"\s*[\(\[–—]", company)[0].strip()
-        if len(core) < 4:
-            continue
-        # Word-boundary match against the target company name only —
-        # this prevents "River" from firing on Wolt's JD text.
-        pattern = r"\b" + re.escape(core) + r"\b"
-        if re.search(pattern, target_company, re.IGNORECASE):
-            return company
-    return None
+    from backend.services.match_dimensions import _find_prior_employer as find
+    return find(cv_data.get("experience") or [], target_company)
 
 
 def _parse_json_robust(raw: str, job_title: str = "") -> dict | None:
@@ -1659,23 +1437,6 @@ async def _llm_dual_score(
         return _FALLBACK
 
 
-# ── Public API ────────────────────────────────────────────────────────────────
-
-def compute_match_score(
-    cv_data: dict,
-    jd_text: str,
-    run_llm_validation: bool = True,
-    skill_proficiencies: dict[str, str] | None = None,
-) -> MatchScoreResult:
-    """
-    Synchronous entry point — Phase 1 pure Python only (no event loop).
-
-    Use compute_match_score_async inside async route handlers for the full
-    3-component LLM composite.
-    """
-    return _phase1(cv_data, jd_text, skill_proficiencies)
-
-
 # ── Unified composite — single source of truth ────────────────────────────────
 #
 # The ATS Match Engine (ats_match_engine.py) is no longer shadow-only: its
@@ -1866,11 +1627,9 @@ def finalize_composite(
     It supersedes `ats_base`, which was the engine's base_score alone.
 
     `ats_base` is still honoured when `structural` is None, and means exactly
-    what it always did. Two live callers still take that path — feed_service's
-    local_stored rebuild branch, which re-finalises from an already-computed
-    MatchScoreResult, and any caller that could not build the dimension inputs
-    — and both should keep producing the score they produced before rather
-    than silently changing shape. Passing both is not an error; `structural`
+    what it always did. compute_match_score_async takes that path when the
+    dimension pass fails, and keeps producing the score it produced before
+    rather than silently changing shape. Passing both is not an error; `structural`
     simply wins.
 
     Whichever term is used must be PRE-knockout: the knockout penalty is
@@ -2020,7 +1779,8 @@ def _compute_structural(
     company_name: str,
     user_id: str,
     ats: "object | None",
-    jd_structured: Optional[str] = None,
+    must_haves: list[str],
+    nice_haves: list[str],
     credits: Optional[dict[str, float]] = None,
     domains: Optional[list[str]] = None,
     domain_fit: Optional[str] = None,
@@ -2035,7 +1795,6 @@ def _compute_structural(
     try:
         from backend.services.match_dimensions import build_equivalence_map, compute_dimensions
 
-        must_haves, nice_haves = _jd_requirements(jd_text, jd_structured)
         profile_skills = _extract_cv_skills(cv_data)
         if domains is None:
             domains = cv_data.get("domains") or []
@@ -2082,6 +1841,8 @@ def _run_ats_engine(
     company_name: str,
     local: float,
     user_id: str,
+    must_haves: list[str],
+    nice_haves: list[str],
     entity_scores: "list | None" = None,
 ) -> "object | None":
     """
@@ -2104,7 +1865,7 @@ def _run_ats_engine(
     """
     try:
         from backend.services.ats_match_engine import (
-            ThinJdError, compute_ats_match, heuristic_structured_jd,
+            HeuristicJd, ThinJdError, compute_ats_match,
         )
 
         if entity_scores is None:
@@ -2121,7 +1882,9 @@ def _run_ats_engine(
         except Exception:
             prefs = {}
 
-        structured = heuristic_structured_jd(jd_text)
+        # The same requirement lines the scorer and the dimensions judge, so
+        # ats_gaps and missing_must_haves can no longer disagree for one job.
+        structured = HeuristicJd(requirements=must_haves, advantages=nice_haves)
         return compute_ats_match(
             jd_text=jd_text,
             structured_jd=structured,
@@ -2394,27 +2157,14 @@ async def compute_match_score_async(
             "→ composite capped at %.1f (was incorrectly %.1f via Phase-1 only)",
             len(jd_text.strip()), composite, p1.total,
         )
-        return MatchScoreResult(
-            total               = composite,
-            keyword_overlap     = p1.keyword_overlap,
-            skills_alignment    = p1.skills_alignment,
-            seniority_alignment = p1.seniority_alignment,
-            matched_keywords    = p1.matched_keywords,
-            missing_keywords    = p1.missing_keywords,
-            matched_skills      = p1.matched_skills,
-            missing_skills      = p1.missing_skills,
-            suggestions         = p1.suggestions,
-            llm_validated       = False,
-            proficiency_notes   = p1.proficiency_notes,
-            local_score         = local,
-            semantic_score      = 0.0,
-            management_score    = 0.0,
-            fit_brief             = None,
-            missing_critical_capabilities = [],
-            # bullet_matches is a Phase-1, LLM-independent signal — the thin-JD
-            # fallback zeroes the LLM-derived score components but must not
-            # drop it too (it's still honest, still useful for Ariel).
-            bullet_matches      = p1.bullet_matches,
+        # The Phase 1 breakdown (tag row, bullet_matches) is kept: it is
+        # LLM-independent and still honest on a thin JD.
+        return replace(
+            p1,
+            total            = composite,
+            local_score      = local,
+            semantic_score   = 0.0,
+            management_score = 0.0,
         )
 
     # ── Full unified composite ────────────────────────────────────────────────
@@ -2424,8 +2174,7 @@ async def compute_match_score_async(
     #      display only on this path)
     # 2) ATS Match Engine (Layer 0 knockouts + Layer 1 coverage + Layer 2 impact)
     #    blended in at 40%, and its KnockoutResult applied as a hard 40-pt cap.
-    # All arithmetic lives in finalize_composite() — the single source of truth
-    # shared with feed_service's local_stored rebuild branch.
+    # All arithmetic lives in finalize_composite() — the single source of truth.
 
     inferred_title = job_title or jd_text[:60].split("\n")[0].strip()
     local = compute_local_proxy_score(inferred_title, jd_text)
@@ -2441,7 +2190,8 @@ async def compute_match_score_async(
     )
 
     # ATS Match Engine — None ⇒ degrade gracefully to the pure LLM composite.
-    ats = _run_ats_engine(cv_data, jd_text, company_name, local, user_id, entity_scores)
+    ats = _run_ats_engine(cv_data, jd_text, company_name, local, user_id,
+                          must_haves, nice_haves, entity_scores)
 
     # Culture fit (JOB-20) — bounded ±5 post-blend delta; all-None when there
     # is no real signal, leaving the composite bit-identical to pre-culture.
@@ -2452,7 +2202,7 @@ async def compute_match_score_async(
     # Structural dimensions — the deterministic 40% term. Supersedes the raw
     # ATS base score; falls back to it when the dimension pass can't run.
     dims = _compute_structural(cv_data, jd_text, company_name, user_id, ats,
-                               jd_structured=jd_structured, credits=credits,
+                               must_haves, nice_haves, credits=credits,
                                domains=domains, domain_fit=domain_fit, impact_fit=impact_fit)
 
     proximity = _compute_proximity(job_location, user_id)
@@ -2513,18 +2263,11 @@ async def compute_match_score_async(
             local, semantic, management, composite, inferred_title,
         )
 
-    result = MatchScoreResult(
+    # Phase 1 fields come from p1; everything below is this path's own.
+    result = replace(
+        p1,
         total               = composite,
-        keyword_overlap     = p1.keyword_overlap,
-        skills_alignment    = p1.skills_alignment,
-        seniority_alignment = p1.seniority_alignment,
-        matched_keywords    = p1.matched_keywords,
-        missing_keywords    = p1.missing_keywords,
-        matched_skills      = p1.matched_skills,
-        missing_skills      = p1.missing_skills,
-        suggestions         = p1.suggestions,
         llm_validated       = True,
-        proficiency_notes   = p1.proficiency_notes,
         local_score         = local,
         semantic_score      = semantic,
         management_score    = management,
@@ -2548,7 +2291,6 @@ async def compute_match_score_async(
         missing_must_haves   = list(dims.missing_must_haves) if dims else [],
         equivalent_matches   = list(dims.equivalent_matches) if dims else [],
         legacy_company       = dims.legacy_company if dims else None,
-        bullet_matches       = p1.bullet_matches,
     )
 
     # ── High-match trigger (JOB-43) — fire-and-forget, never blocks scoring ───

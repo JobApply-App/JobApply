@@ -568,12 +568,16 @@ def score_domain_context(
 
 def _find_prior_employer(experience: list[dict], target_company: str) -> Optional[str]:
     """
-    Word-boundary company match against the target company name only.
+    The CV company that is the target job's company, or None. The one
+    implementation of Principle 2's match; match_score_service delegates here.
 
-    Mirrors match_score_service._find_prior_employer exactly — same 4-char
-    minimum, same parenthetical/dash stripping, same re.escape word-boundary
-    test, same company_key() equality. Duplicated rather than imported to keep this module free of a
-    circular import back into match_score_service, which imports *this* one.
+    Compared against the job's company field only, never the JD body:
+    searching the body made "River" (a past restaurant job) match Wolt's JD.
+      • A match when both names normalize to the same company_key()
+        ("Wix.com" and "Wix Ltd"), equality of whole names, never containment.
+      • Otherwise a word-boundary regex (re.escape'd) of the CV name, with
+        trailing parenthetical/dash suffixes stripped ("GO-OUT (Startup)"),
+        and at least 4 characters, so "River" does not match "Riverside".
     """
     if not target_company or not target_company.strip():
         return None
