@@ -413,6 +413,10 @@ async def daily_generation_limit(user: CurrentUser = Depends(get_current_user)) 
     """
     from backend.repositories import cv_generation_repository
 
+    # Admins (the founder, testing the writer) have no daily count; the
+    # dollar ceiling, daily_ai_spend_limit, still applies (Ron, 2026-12-04).
+    if user.is_admin:
+        return
     used = cv_generation_repository.count_today(user.user_id)
     if used >= DAILY_CV_GENERATION_CAP:
         raise AppError("daily_cv_limit",

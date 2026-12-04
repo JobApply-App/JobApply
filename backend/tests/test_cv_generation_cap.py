@@ -74,8 +74,9 @@ def test_count_today_is_scoped_per_user(clean_generations):
 # ── Dependency boundary — no DB needed, count_today() is mocked ─────────────
 
 class _FakeUser:
-    def __init__(self, user_id):
+    def __init__(self, user_id, is_admin=False):
         self.user_id = user_id
+        self.is_admin = is_admin
 
 
 @pytest.mark.asyncio
@@ -108,3 +109,15 @@ async def test_dependency_blocks_over_cap_too():
         with pytest.raises(HTTPException) as exc_info:
             await daily_generation_limit(user=_FakeUser("any-user"))
     assert exc_info.value.status_code == 429
+
+
+@pytest.mark.asyncio
+async def test_an_admin_has_no_daily_cv_count():
+    """The founder tests the writer all day (Ron, 2026-12-04). The dollar
+    ceiling (daily_ai_spend_limit) still applies to admins."""
+    from backend.api.deps import daily_generation_limit, DAILY_CV_GENERATION_CAP
+
+    with patch("backend.repositories.cv_generation_repository.count_today",
+               return_value=DAILY_CV_GENERATION_CAP + 50) as counted:
+        await daily_generation_limit(user=_FakeUser("founder", is_admin=True))  # must not raise
+    counted.assert_not_called()
