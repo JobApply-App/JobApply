@@ -218,6 +218,39 @@ function fit() {
     while (!(fits = apply(lo, 0, 0)) && cutOne()) cut++;
     if (!fits) fits = apply(largest(lo * FALLBACK_MIN, lo), 0, 0);
   }
+  // A bullet whose last line holds one word ("churn.") wastes a line and
+  // reads as a mistake (Ron, 2026-12-04). Spacing is tightened a little,
+  // in steps, until the word rejoins the line; if it never does, the
+  // browser balances the last line instead of leaving one word on it.
+  // Either way a bullet only loses lines, so the page still fits.
+  function lastWordAlone(el) {
+    var t = el.lastChild;
+    if (!t || t.nodeType !== 3) return false;
+    var s = t.data.replace(/\\s+$/, ''), i = s.lastIndexOf(' ');
+    if (i < 1) return false;
+    var r = document.createRange();
+    r.setStart(t, i + 1); r.setEnd(t, s.length);
+    var w = r.getClientRects();
+    r.setStart(t, i - 1); r.setEnd(t, i);
+    var p = r.getClientRects();
+    return w.length > 0 && p.length > 0 && w[0].top - p[p.length - 1].top > 2;
+  }
+  // Small enough not to show: at -0.16em word spacing words looked glued
+  // together ("BuiltMonday.comworkflows") while still extracting cleanly.
+  var TIGHTEN = [['-0.004em', '-0.02em'], ['-0.008em', '-0.035em'], ['-0.01em', '-0.05em']];
+  var tightened = 0, balanced = 0;
+  [].slice.call(body.querySelectorAll('ul.bullets > li')).forEach(function (li) {
+    if (!lastWordAlone(li)) return;
+    for (var k = 0; k < TIGHTEN.length; k++) {
+      li.style.letterSpacing = TIGHTEN[k][0]; li.style.wordSpacing = TIGHTEN[k][1];
+      if (!lastWordAlone(li)) { tightened++; return; }
+    }
+    li.style.letterSpacing = ''; li.style.wordSpacing = '';
+    li.style.textWrap = 'pretty';
+    balanced++;
+  });
+  [].slice.call(document.querySelectorAll('.hdr-title')).forEach(function (el) { el.style.textWrap = 'balance'; });
+  root.setAttribute('data-fit-orphans', tightened + ',' + balanced);
   root.setAttribute('data-fit-cut', String(cut));
   root.setAttribute('data-fit-scale', state.s.toFixed(3));
   root.setAttribute('data-fit-body-pt', (bodyPt * state.s).toFixed(2));
@@ -445,14 +478,14 @@ def _build_experience(entries: list[dict], L: dict | None = None) -> str:
 
 
 def _build_education(entries: list[dict], L: dict | None = None) -> str:
-    from backend.models.cv import LIMITS
+    from backend.models.cv import LIMITS, education_note
 
     parts: list[str] = []
     for edu in entries[:3]:
         degree      = _t(edu.get("degree",      ""), 60)
         institution = _t(edu.get("institution", ""), LIMITS["edu_inst"])
         dates       = _t(_format_year_range(edu.get("dates", ""), (L or _LABELS["en"])["present"]), 20)
-        honors      = _t(edu.get("honors",      ""), 60)
+        honors      = _t(education_note(edu.get("honors", "")), 60)
         coursework  = _t(edu.get("coursework",  ""), 80)
 
         honors_html     = f'<span class="edu-honors">{honors}</span>' if honors else ""

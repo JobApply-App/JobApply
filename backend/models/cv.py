@@ -43,6 +43,7 @@ post-processor silently enforcing another.
 """
 from __future__ import annotations
 
+import re
 from typing import Any, List, Optional
 
 from pydantic import (
@@ -78,6 +79,23 @@ LIMITS: dict[str, int] = {
     "lang_level":     35,
     "volunteering":  120,
 }
+
+
+# A degree or course on a CV is one the candidate finished; saying so adds
+# nothing (Ron, 2026-12-04). Only a bare status is dropped: "Graduated with
+# Distinction" or "Expected 2026" says something and stays.
+_COMPLETION_ONLY = re.compile(
+    r"^\s*(?:completed?|graduated|finished|done|certified|הושלם|הושלמה|הסתיים|הסתיימה|"
+    r"סיים|סיימה|סיימתי|בוגר|בוגרת)\s*\.?\s*$",
+    re.IGNORECASE,
+)
+
+
+def education_note(text: object) -> str:
+    """An education line's honors text, or "" when it only says the program
+    was completed."""
+    text = str(text or "").strip()
+    return "" if _COMPLETION_ONLY.match(text) else text
 
 
 def clip_at_word(text: str, limit: int) -> str:

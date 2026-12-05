@@ -138,7 +138,7 @@ class _Writer:
 def build_docx(cv_data: dict, *, user_id: str, cv_locale: str | None = None,
                contact: dict | None = None) -> bytes:
     """Render cv_data as a one-column, ATS-safe DOCX. Returns the file's bytes."""
-    from backend.models.cv import normalize_cv
+    from backend.models.cv import education_note, normalize_cv
 
     cv = normalize_cv(cv_data, context="docx_builder")
     cv = {k: v for k, v in cv.items() if k not in pb._CONTACT_KEYS}
@@ -192,8 +192,9 @@ def build_docx(cv_data: dict, *, user_id: str, cv_locale: str | None = None,
         for d in education:
             w.entry(str(d.get("degree") or "").strip(), str(d.get("institution") or "").strip(),
                     pb._format_year_range(d.get("dates", ""), L["present"]))
-            if str(d.get("honors") or "").strip():
-                w.para([(str(d["honors"]).strip(), {"size": _BODY_PT})])
+            honors = education_note(d.get("honors"))
+            if honors:
+                w.para([(honors, {"size": _BODY_PT})])
             if str(d.get("coursework") or "").strip():
                 w.para([(f'{L["relevant"]} {str(d["coursework"]).strip()}', {"size": _BODY_PT})])
 

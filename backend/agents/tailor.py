@@ -35,7 +35,7 @@ from dotenv import load_dotenv
 from backend.services.llm_client import call_llm
 from backend.services.user_profile import build_full_text, resolve_profile
 from backend.schemas.job import JobMatch
-from backend.models.cv import CVDataSchema, normalize_cv
+from backend.models.cv import CVDataSchema, education_note, normalize_cv
 from backend.utilities.ai_scrubber import clean_ai_text as _sanitize_str
 from backend.utilities.json_repair import parse_json_robust
 
@@ -825,7 +825,8 @@ Supporting roles: 1-3 focused bullets. Never pad with weak bullets to hit a coun
 'Graduated with Distinction'. NEVER add contextual commentary, personal narrative, \
 or circumstantial notes (e.g., do NOT append the circumstances under which a
 credential was earned, such as 'while working full-time', or \
-'achieved while employed full-time'). Credential record only. Empty string if none.>",
+'achieved while employed full-time'). Never a bare completion status ('Completed', \
+'Graduated'): every degree on a CV was finished. Credential record only. Empty string if none.>",
         "coursework":  "<string <=80 chars — only courses directly relevant to THIS JD, or empty>"
       }}
     ],
@@ -1136,7 +1137,7 @@ def _enforce_limits(data: dict) -> dict:
             "degree":      _clip_word(e.get("degree"),      _LIM["edu_degree"]),
             "institution": _clip_word(e.get("institution"), _LIM["edu_inst"]),
             "dates":       _clip_dates(e.get("dates"),             _LIM["edu_dates"]),
-            "honors":      _clip_word(e.get("honors"),      _LIM["edu_honors"]),
+            "honors":      _clip_word(education_note(e.get("honors")), _LIM["edu_honors"]),
             "coursework":  _clip_word(e.get("coursework"),  _LIM["edu_course"]),
         })
     data["education"] = clamped_edu
@@ -1440,7 +1441,7 @@ def _inject_static_sections(
                         "degree":      e.get("degree", ""),
                         "institution": e.get("school") or e.get("institution", ""),
                         "dates":       e.get("period") or e.get("dates") or e.get("year", ""),
-                        "honors":      e.get("status") or e.get("honors", ""),
+                        "honors":      education_note(e.get("status") or e.get("honors", "")),
                         "coursework":  e.get("coursework") or e.get("field", ""),
                     })
                 elif e.get("certification"):
@@ -1449,7 +1450,7 @@ def _inject_static_sections(
                         "degree":      e.get("certification", ""),
                         "institution": e.get("provider") or e.get("institution", ""),
                         "dates":       e.get("period") or e.get("dates") or e.get("year", ""),
-                        "honors":      e.get("status") or e.get("honors", ""),
+                        "honors":      education_note(e.get("status") or e.get("honors", "")),
                         "coursework":  e.get("details") or e.get("coursework", ""),
                     })
             if canonical_edu:
