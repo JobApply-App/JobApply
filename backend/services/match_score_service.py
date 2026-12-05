@@ -273,6 +273,15 @@ _PREFERRED_SIGNALS: frozenset[str] = frozenset({
 
 # ── Result dataclasses ────────────────────────────────────────────────────────
 
+class MatchScoreUnavailable(RuntimeError):
+    """
+    The scorer model gave no valid answer (no key, provider error, unparseable
+    or invalid JSON), so there is no score to report. Raised instead of
+    inventing one: a made-up 60/60 looked exactly like a real score.
+    Callers already treat a raise as "not scored, try again".
+    """
+
+
 @dataclass
 class MatchScoreResult:
     """
@@ -357,6 +366,12 @@ class MatchScoreResult:
     missing_must_haves:   list[str]       = field(default_factory=list)
     equivalent_matches:   list[str]       = field(default_factory=list)
     legacy_company:       Optional[str]   = None
+    # Which formula produced `total`, so a stored score can be read back
+    # honestly: "structural" (0.60 LLM + 0.40 dimensions), "ats_fallback"
+    # (the dimension pass failed; 0.40 is the ATS base score), "llm_only"
+    # (no ATS engine either), "thin_jd" (0.30 × local, Principle 4) or
+    # "phase1" (run_llm_validation=False: Phase 1's own 40/35/25 scale).
+    score_basis:          str             = "phase1"
 
     def as_dict(self) -> dict:
         # Every field, so a new one can never be left out of the API payload
@@ -1118,8 +1133,8 @@ def _parse_json_robust(raw: str, job_title: str = "") -> dict | None:
       1. Direct parse — succeeds for well-formed responses.
       2. Close open string + object  →  append  '"}
       3. Close object only           →  append  }
-      4. Extract scores with regex, drop fit_brief / missing_critical_capabilities.
-      5. Return None  — caller uses (60, 60, "", []) fallback.
+      4. Extract both scores with regex, drop fit_brief / missing_critical_capabilities.
+      5. Return None — the caller raises MatchScoreUnavailable.
     """
     # 1. Direct
     try:
@@ -1151,15 +1166,15 @@ def _parse_json_robust(raw: str, job_title: str = "") -> dict | None:
     # 4. Regex extraction — scores only, no fit_brief / capability gaps
     sem_m  = re.search(r'"semantic_score"\s*:\s*(\d+)',   raw)
     mgmt_m = re.search(r'"management_score"\s*:\s*(\d+)', raw)
-    if sem_m or mgmt_m:
+    if sem_m and mgmt_m:
         logger.warning(
             "match_score LLM: truncated JSON repaired via regex for title='%s' — "
             "scores recovered but fit_brief/missing_critical_capabilities lost. raw=%r",
             job_title, raw[:200],
         )
         return {
-            "semantic_score":   int(sem_m.group(1))  if sem_m  else 60,
-            "management_score": int(mgmt_m.group(1)) if mgmt_m else 60,
+            "semantic_score":   int(sem_m.group(1)),
+            "management_score": int(mgmt_m.group(1)),
             "fit_brief": "",
             "missing_critical_capabilities": [],
         }
@@ -1248,18 +1263,14 @@ async def _llm_dual_score(
     MATCH_SCORE_REUSE=0 turns reuse off (the benchmark sets it, to measure
     the model).
 
-    Falls back to (60.0, 60.0, "", []) on any API, parse, or validation error
-    so the composite still gets a reasonable score and the pipeline never crashes.
+    Raises MatchScoreUnavailable on any API, parse or validation error.
+    Until 2026-12-05 it returned 60/60 instead, which the composite, the API
+    and the stored score could not tell from a real answer.
     """
-    _FALLBACK: tuple[float, float, str, list[str], dict[str, float], Optional[str], Optional[str]] = (
-        60.0, 60.0, "", [], {}, None, None)
-
     api_key = os.getenv("ANTHROPIC_API_KEY")
     if not api_key:
-        logger.warning(
-            "match_score LLM: ANTHROPIC_API_KEY not set — returning neutral fallback scores"
-        )
-        return _FALLBACK
+        logger.warning("match_score LLM: ANTHROPIC_API_KEY not set — no score")
+        raise MatchScoreUnavailable("ANTHROPIC_API_KEY not set")
 
     # ── Compact CV fields for the prompt ─────────────────────────────────────
     cv_summary = (cv_data.get("summary") or "")[:400]
@@ -1368,7 +1379,7 @@ async def _llm_dual_score(
 
         payload = _parse_json_robust(raw, job_title)
         if payload is None:
-            return _FALLBACK
+            raise MatchScoreUnavailable("unparseable scorer answer")
 
         payload = scrub_dict(payload)
 
@@ -1380,10 +1391,10 @@ async def _llm_dual_score(
         except ValidationError as exc:
             logger.warning(
                 "match_score LLM: schema validation failed for title='%s' (%s) — "
-                "payload=%r — using fallback 60/60",
+                "payload=%r — no score",
                 job_title, exc, payload,
             )
-            return _FALLBACK
+            raise MatchScoreUnavailable("invalid scorer answer") from exc
 
         semantic   = validated.semantic_score
         management = validated.management_score
@@ -1417,24 +1428,20 @@ async def _llm_dual_score(
                          reused=reused is not None)
         return semantic, management, fit_brief, gaps, credits, domain_fit, impact_fit
 
-    except json.JSONDecodeError as exc:
-        logger.warning(
-            "match_score LLM: JSON parse failed for title='%s' (%s) — raw_len=%d — using fallback 60",
-            job_title, exc, len(raw) if 'raw' in dir() else -1,
-        )
-        return _FALLBACK
+    except MatchScoreUnavailable:
+        raise
     except LLMCallError as exc:
         logger.warning(
             "match_score LLM: LLM call failed for title='%s': %s",
             job_title, exc,
         )
-        return _FALLBACK
+        raise MatchScoreUnavailable(f"LLM call failed: {exc}") from exc
     except Exception as exc:
         logger.warning(
             "match_score LLM: API call failed for title='%s': %s (%s)",
             job_title, type(exc).__name__, exc,
         )
-        return _FALLBACK
+        raise MatchScoreUnavailable(f"{type(exc).__name__}: {exc}") from exc
 
 
 # ── Unified composite — single source of truth ────────────────────────────────
@@ -2065,6 +2072,9 @@ async def compute_match_score_async(
       three independent weights, now 30/70 with semantic+management sharing
       the 70% allocation in their original ratio).
 
+    Raises MatchScoreUnavailable when the scorer model gives no valid
+    answer: there is then no score, and callers keep what they had and retry.
+
     When run_llm_validation=False:
       Phase 1 only — fast, no API calls.  Suitable for live-editor re-scores,
       force_rescore_all, and any latency-sensitive path.
@@ -2127,7 +2137,7 @@ async def compute_match_score_async(
 
     # Safety net: refuse to call the LLM on a placeholder / un-hydrated JD.
     # Sending "Title at Company in Location" to Claude wastes tokens and
-    # produces a meaningless 60/60 fallback.  feed_service._enrich_one should
+    # produces a meaningless score.  feed_service._enrich_one should
     # have fetched the real JD before reaching this point; this guard is the
     # last line of defence.
     #
@@ -2165,6 +2175,7 @@ async def compute_match_score_async(
             local_score      = local,
             semantic_score   = 0.0,
             management_score = 0.0,
+            score_basis      = "thin_jd",
         )
 
     # ── Full unified composite ────────────────────────────────────────────────
@@ -2206,6 +2217,7 @@ async def compute_match_score_async(
                                domains=domains, domain_fit=domain_fit, impact_fit=impact_fit)
 
     proximity = _compute_proximity(job_location, user_id)
+    basis = "structural" if dims else ("ats_fallback" if ats else "llm_only")
 
     llm_composite   = finalize_composite(local, semantic, management)
     knockout_failed = bool(ats and not ats.knockout.passed)
@@ -2254,6 +2266,7 @@ async def compute_match_score_async(
                                  "depth": dims.depth_breadth if dims else None,
                                  "domain": dims.domain_context if dims else None,
                                  "impact_dim": dims.impact if dims else None,
+                                 "score_basis": basis,
                                  **trace,
                              })
     else:
@@ -2283,6 +2296,7 @@ async def compute_match_score_async(
         proximity_delta      = proximity,
         culture_category     = culture_category,
         culture_note         = culture_note,
+        score_basis          = basis,
         structural_score     = dims.structural if dims else None,
         hard_skills_score    = dims.hard_skills if dims else None,
         depth_breadth_score  = dims.depth_breadth if dims else None,

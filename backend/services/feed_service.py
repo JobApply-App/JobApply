@@ -666,9 +666,11 @@ async def refresh_user_scores(user_id: str, only_job_id: Optional[str] = None) -
                 )
 
                 # Only mark score_is_proxy=False when the LLM actually produced
-                # analysis text.  If fit_brief is empty (LLM fallback or timeout),
-                # keep is_proxy=True so the feed gate holds the job back and the
-                # enrichment pass re-attempts it on the next s2 cycle.
+                # analysis text.  If fit_brief is empty, keep is_proxy=True so
+                # the feed gate holds the job back and the enrichment pass
+                # re-attempts it on the next s2 cycle. A scorer with no valid
+                # answer at all raises MatchScoreUnavailable instead, handled
+                # below: the stored score is left as it was.
                 _why         = (result.fit_brief or "").strip()
                 has_analysis = is_substantive_analysis(_why)
 

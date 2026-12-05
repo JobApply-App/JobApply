@@ -260,7 +260,7 @@ async def step_score(people: list[dict], ledger: Ledger, repeats: int) -> int:
     from backend.services.feed_service import _build_profile_cv_proxy
     from backend.services.jd_structure_service import structure_jd
     from backend.services.master_profile_service import get_skill_proficiencies
-    from backend.services.match_score_service import compute_match_score_async
+    from backend.services.match_score_service import MatchScoreUnavailable, compute_match_score_async
     from backend.services.user_profile import get_profile
 
     structured: dict[str, str | None] = json.loads(STRUCTURED.read_text()) if STRUCTURED.exists() else {}
@@ -288,27 +288,30 @@ async def step_score(people: list[dict], ledger: Ledger, repeats: int) -> int:
             structured[key] = await structure_jd(text, user_id=uid, job_id=None)
             if not ledger.dry_run:
                 STRUCTURED.write_text(json.dumps(structured, ensure_ascii=False))
-        result = await compute_match_score_async(
-            cv_data=_build_profile_cv_proxy(get_profile(uid), user_id=uid),
-            jd_text=text,
-            run_llm_validation=True,
-            skill_proficiencies=get_skill_proficiencies(uid),
-            user_id=uid,
-            job_title=title,
-            company_name=company,
-            entity_scores=entities,
-            job_id=None,                 # no high-match trigger, nothing is sent to anyone
-            jd_structured=structured.get(key),
-            job_location=job["location"],
-        )
+        try:
+            result = await compute_match_score_async(
+                cv_data=_build_profile_cv_proxy(get_profile(uid), user_id=uid),
+                jd_text=text,
+                run_llm_validation=True,
+                skill_proficiencies=get_skill_proficiencies(uid),
+                user_id=uid,
+                job_title=title,
+                company_name=company,
+                entity_scores=entities,
+                job_id=None,                 # no high-match trigger, nothing is sent to anyone
+                jd_structured=structured.get(key),
+                job_location=job["location"],
+            )
+        except MatchScoreUnavailable as exc:
+            # The scorer model gave no valid answer (both providers out of
+            # credit on 2026-11-17, say). No score, so nothing is recorded.
+            failures += 1
+            print(f"{p['id']} {job['id']} {profile_variant}/{variant} #{repeat}: NO SCORE ({exc})")
+            return
         # A job whose raw text is not thin but which comes back without the LLM
-        # part: either a model call failed and the product fell back silently,
-        # or the product's JD parser condensed the ad below its own 300-char
-        # cutoff. Neither is a real score, so it is flagged, never averaged in.
-        # When both providers fail, the scorer returns its 60/60 fallback with
-        # llm_validated still True; only the empty fit_brief tells them apart
-        # (the feed gates on the same thing). Seen on 2026-11-17 when both
-        # accounts ran out of credit mid-run.
+        # part: the product's JD parser condensed the ad below its own 300-char
+        # cutoff, or the answer had no fit_brief. Not a real score, so it is
+        # flagged, never averaged in.
         failed = (not thin) and (not result.llm_validated or not (result.fit_brief or "").strip())
         failures += failed
         row = {"person": p["id"], "job": job["id"], "fit": job["fit"], "language": job["language"],
