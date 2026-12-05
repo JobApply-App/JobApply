@@ -1413,10 +1413,9 @@ export const en = {
   },
 
   match_score: {
-    band_suffix:       '{band} match',
-    optimized_ats:     'ATS score for this CV',
-    boosted_from:      'Boosted from your {score}% baseline fit',
-    job_fit_before:    'Job fit before tailoring: {score}%',
+    coverage_title:    "The job's key terms found in this CV",
+    coverage_note:     'A count of terms from the job description, not the match score.',
+    job_fit:           'Your fit for this job: {score}%',
     ai_validated:      'AI-validated',
     keyword_overlap:   'Keyword overlap',
     skills_alignment:  'Skills alignment',
