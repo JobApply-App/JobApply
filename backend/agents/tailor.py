@@ -1781,6 +1781,86 @@ def _restore_company_names(data: dict, user_id: str) -> dict:
     return data
 
 
+# ── Bullet length: one line or two full lines ────────────────────────────────
+# The prompt asks for a bullet of up to 95 characters (one printed line) or
+# 160-200 (two full lines), and the writer ignores it: Ron's two CVs of
+# 2026-12-05 had every bullet at 104-153 characters, each leaving a few words
+# alone on a second line. The page filled with half-empty lines and the
+# fitting then dropped bullets from the older roles (11 written, 4 left out
+# of the Word file, 6 of the PDF). Counting is done here, in code, and only
+# the bullets in the gap go to a short second call.
+_ONE_LINE, _TWO_LINES = 95, 160
+_LENGTH_MODEL = "claude-haiku-4-5"
+_NUMBER = re.compile(r"\d[\d,.]*")
+
+_LENGTH_SYSTEM = """You fix the length of CV bullets. Each bullet below runs a \
+little over one printed line, which leaves a few words alone on a second line.
+For each one, return EITHER:
+- one line: 95 characters or fewer. Cut the clause that adds the least; keep \
+the action, the numbers and the result. This is the usual choice.
+- two full lines: 160 to 200 characters, only when the message needs the \
+room. Fill the second line with the context, method or result taken from the \
+PROFILE below. Never add a number, name, tool or claim the PROFILE does not \
+state.
+Keep the bullet's language and its meaning.
+Return JSON only: {"bullets": [{"id": "<id>", "text": "<bullet>"}]}"""
+
+
+def _in_gap(text: str) -> bool:
+    return _ONE_LINE < len(text.strip()) < _TWO_LINES
+
+
+async def _fix_bullet_lengths(cv_data: dict, profile_text: str, user_id: str) -> dict:
+    """Rewrite the bullets of 96-159 characters to one line or two full ones.
+    A rewrite is kept only when it lands in range and brings no number that is
+    not in the bullet or the profile; otherwise the bullet stays as written.
+    The grounding gate still runs after this."""
+    slots: dict[str, tuple[list, int]] = {}
+    for i, e in enumerate(cv_data.get("experience") or []):
+        if isinstance(e, dict):
+            for j, b in enumerate(e.get("bullets") or []):
+                if isinstance(b, str) and _in_gap(b):
+                    slots[f"e{i}.{j}"] = (e["bullets"], j)
+    mil = cv_data.get("military_service")
+    if isinstance(mil, dict):
+        for j, b in enumerate(mil.get("key_responsibilities") or []):
+            if isinstance(b, str) and _in_gap(b):
+                slots[f"m{j}"] = (mil["key_responsibilities"], j)
+    if not slots:
+        return cv_data
+
+    listing = "\n".join(f'{k}: {lst[j].strip()}' for k, (lst, j) in slots.items())
+    try:
+        result = await call_llm(
+            system=_LENGTH_SYSTEM + "\n\nPROFILE:\n" + profile_text,
+            messages=[{"role": "user", "content": listing}],
+            model=_LENGTH_MODEL, max_tokens=2000, temperature=0.0,
+            purpose="tailor_bullet_length", user_id=user_id,
+        )
+        fixed = parse_json_robust(result.text, context="tailor_bullet_length") or {}
+    except Exception as exc:
+        logger.warning("[tailor] bullet length pass failed, bullets kept as written: %s", exc)
+        return cv_data
+
+    known = set(_NUMBER.findall(profile_text))
+    done = 0
+    for item in fixed.get("bullets") or []:
+        slot = slots.get(str((item or {}).get("id")))
+        text = str((item or {}).get("text") or "").strip()
+        if not slot or not text:
+            continue
+        lst, j = slot
+        n = len(text)
+        if not (n <= _ONE_LINE or _TWO_LINES <= n <= _LIM["exp_bullet"]):
+            continue
+        if set(_NUMBER.findall(text)) - known - set(_NUMBER.findall(lst[j])):
+            continue
+        lst[j] = text
+        done += 1
+    logger.info("[tailor] bullet length: %d of %d bullets in the 96-159 gap fixed", done, len(slots))
+    return cv_data
+
+
 def _sanitize_ai_tells(data: object) -> object:
     """Recursively walk cv_data and sanitise all string values in-place."""
     if isinstance(data, str):
@@ -2243,6 +2323,7 @@ class TailorAgent:
         cv_data = _drop_employed_breaks(cv_data, self.user_id)
         cv_data = _sanitize_ai_tells(cv_data)
         cv_data = _restore_company_names(cv_data, self.user_id)
+        cv_data = await _fix_bullet_lengths(cv_data, profile_text, self.user_id)
 
         # Zero-hallucination gate — active, not log-only (2026-08-21).
         # Every bullet with a number/entity the profile can't support is

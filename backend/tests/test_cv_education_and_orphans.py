@@ -144,3 +144,73 @@ def test_a_company_gets_the_profiles_spelling_back(monkeypatch):
     out = tailor._restore_company_names(cv, "u")
     assert [e["company"] for e in out["experience"]] == [
         "Solution - Insurance and Financial Agency", "GO-OUT", "Northwind"]
+
+
+# ── Bullets in the 96-159 gap are fixed in code (2026-12-05) ─────────────────
+
+def _llm_returning(text):
+    class R:
+        pass
+    r = R(); r.text = text
+
+    async def fake(**kw):
+        fake.calls.append(kw)
+        return r
+    fake.calls = []
+    return fake
+
+
+def test_only_bullets_in_the_gap_go_to_the_length_pass(monkeypatch):
+    from backend.agents import tailor
+    gap = "Secured exclusivity agreements with 30+ at-risk accounts through direct commercial negotiations, protecting retention."
+    short = "Led a team of 7 across customer service and partnerships."
+    fixed = "Secured exclusivity agreements with 30+ at-risk accounts, protecting retention."
+    fake = _llm_returning('{"bullets": [{"id": "e0.0", "text": "%s"}]}' % fixed)
+    monkeypatch.setattr(tailor, "call_llm", fake)
+    cv = {"experience": [{"bullets": [gap, short]}]}
+    out = asyncio.run(tailor._fix_bullet_lengths(cv, "30+ accounts", "u"))
+    assert out["experience"][0]["bullets"] == [fixed, short]
+    assert "e0.0" in fake.calls[0]["messages"][0]["content"]
+    assert short not in fake.calls[0]["messages"][0]["content"]
+
+
+def test_no_call_when_every_bullet_is_one_line_or_two_full():
+    from backend.agents import tailor
+    cv = {"experience": [{"bullets": ["x" * 90, "y" * 170]}]}
+    assert asyncio.run(tailor._fix_bullet_lengths(cv, "", "u")) == cv
+
+
+@pytest.mark.parametrize("text", [
+    "z" * 120,                                                    # still in the gap
+    "Secured exclusivity agreements with 45 accounts, protecting retention.",  # 45 is not in the profile
+])
+def test_a_rewrite_out_of_range_or_with_a_new_number_is_not_kept(monkeypatch, text):
+    from backend.agents import tailor
+    gap = "Secured exclusivity agreements with 30+ at-risk accounts through direct commercial negotiations, protecting retention."
+    monkeypatch.setattr(tailor, "call_llm", _llm_returning('{"bullets": [{"id": "e0.0", "text": "%s"}]}' % text))
+    cv = {"experience": [{"bullets": [gap]}]}
+    assert asyncio.run(tailor._fix_bullet_lengths(cv, "30+ accounts", "u"))["experience"][0]["bullets"] == [gap]
+
+
+# ── Company on its own line for every entry, or for none (2026-12-05) ────────
+
+def test_one_long_company_puts_every_company_on_the_dates_line():
+    docx = pytest.importorskip("docx")
+    from backend.services.docx_builder import build_docx
+    cv = {**_CV, "experience": [
+        {"role": "Team Manager - Partnerships & Customer Service", "company": "GO-OUT", "dates": "2025 - 2026",
+         "bullets": ["Led a team of 7."]},
+        {"role": "Marketing & Product Design Intern and Partnerships Coordinator",
+         "company": "Microsoft x Reichman University x Tel Aviv Museum of Art", "dates": "2022 - 2023",
+         "bullets": ["Ran UX reviews."]}]}
+    texts = [p.text for p in docx.Document(io.BytesIO(build_docx(cv, user_id="u", contact=_CONTACT))).paragraphs]
+    assert "GO-OUT | 2025 - 2026" in texts
+    assert "Microsoft x Reichman University x Tel Aviv Museum of Art | 2022 - 2023" in texts
+    assert "Team Manager - Partnerships & Customer Service" in texts
+
+
+def test_short_companies_stay_beside_the_role():
+    docx = pytest.importorskip("docx")
+    from backend.services.docx_builder import build_docx
+    texts = [p.text for p in docx.Document(io.BytesIO(build_docx(_CV, user_id="u", contact=_CONTACT))).paragraphs]
+    assert "Team Manager - Partnerships & Customer Service | GO-OUT" in texts
