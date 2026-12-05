@@ -16,6 +16,7 @@ from __future__ import annotations
 import json
 from unittest.mock import AsyncMock, patch
 
+import pytest
 from sqlalchemy import create_engine
 
 from backend.agents import jd_parser
@@ -126,15 +127,16 @@ async def test_reuse_can_be_turned_off_to_measure_the_model(monkeypatch):
     assert fake.await_count == 2
 
 
-async def test_a_fallback_is_never_recorded_as_an_answer(monkeypatch):
+async def test_a_bad_answer_is_never_recorded_as_an_answer(monkeypatch):
     monkeypatch.setenv("ANTHROPIC_API_KEY", "test")
     _history(monkeypatch)
     bad = LLMResult(text="{not json", model="m", input_tokens=None, output_tokens=None,
                     latency_ms=0.0, attempts=1, raw=None)
     trace: dict = {}
     with patch.object(svc, "call_llm", new=AsyncMock(return_value=bad)):
-        out = await svc._llm_dual_score(_CV, "jd " * 200, "Analyst", user_id="u1", trace=trace)
-    assert out[0] == 60.0 and trace == {}
+        with pytest.raises(svc.MatchScoreUnavailable):
+            await svc._llm_dual_score(_CV, "jd " * 200, "Analyst", user_id="u1", trace=trace)
+    assert trace == {}
 
 
 # ── The history lookup itself ─────────────────────────────────────────────────

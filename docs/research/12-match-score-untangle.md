@@ -2,9 +2,9 @@
 
 תאריך: 2026-12-04 · ענף: `refactor/match-score-untangle`
 
-**מצב:** F5, F4 ו-F1 בוצעו (2026-12-04). F2, F3 ו-F6 ממתינים להחלטה, כי הם משנים ציונים.
+**מצב:** F5, F4 ו-F1 בוצעו (2026-12-04, PR 256). F3 בוצע (2026-12-05): כשאין תשובה תקינה מה-LLM, נזרק `MatchScoreUnavailable` במקום ציון 60/60, ונוסף השדה `score_basis`. F2 ו-F6 ממתינים להחלטה.
 - בעיות שנפתרו: A2, A3, A4, A5, A6, C1, C2, C3.
-- A1, B1–B6 ו-C4 עדיין פתוחות.
+- B1, B2 ו-B3 נפתרו ב-F3. A1, B4–B6 ו-C4 עדיין פתוחות.
 - בבדיקה של המסלול המלא עם LLM מדומה, הציונים זהים לפני ואחרי השינוי. השינוי היחיד: כשלמשרה יש `jd_structured`, ה-`ats_gaps` מציג עכשיו את אותן שורות דרישה כמו `missing_must_haves`.
 
 הקובץ: `backend/services/match_score_service.py`, 2,566 שורות. נקודת הכניסה היא `compute_match_score_async`, ויש לה 11 קוראים: `feed_service` (2), `jobs.py` (2), `resumes.py` (3), `discovery`, סקריפט ingest, ה-benchmark ובדיקה אחת.
