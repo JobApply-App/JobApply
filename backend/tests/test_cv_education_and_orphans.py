@@ -122,6 +122,17 @@ def test_line_spacing_is_set_not_inherited():
     assert d.styles["Normal"].paragraph_format.line_spacing in (1.15, 1.0)
 
 
+def test_word_does_not_open_it_in_compatibility_mode():
+    """Mode 14 (the template's) makes Word show "Compatibility Mode"."""
+    docx = pytest.importorskip("docx")
+    from docx.oxml.ns import qn
+    from backend.services.docx_builder import build_docx
+    d = docx.Document(io.BytesIO(build_docx(_CV, user_id="u", contact=_CONTACT)))
+    modes = [c.get(qn("w:val")) for c in d.settings.element.iter(qn("w:compatSetting"))
+             if c.get(qn("w:name")) == "compatibilityMode"]
+    assert modes == ["15"]
+
+
 # ── Company names keep the profile's spelling (2026-12-05) ───────────────────
 
 def test_a_company_gets_the_profiles_spelling_back(monkeypatch):

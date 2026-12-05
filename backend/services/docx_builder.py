@@ -92,6 +92,12 @@ class _Writer:
         # Set here, not inherited: the template's document defaults say 1.15
         # (w:line="276"), which the page measurement has to know.
         normal.paragraph_format.line_spacing = spacing
+        # python-docx's template marks the file as Word 2010 (mode 14), so Word
+        # opens it in "Compatibility Mode", a label a recruiter sees. 15 is the
+        # mode of every Word since 2013.
+        for c in self.doc.settings.element.iter(qn("w:compatSetting")):
+            if c.get(qn("w:name")) == "compatibilityMode":
+                c.set(qn("w:val"), "15")
         lang = normal.element.get_or_add_rPr()
         lang_el = OxmlElement("w:lang")
         lang_el.set(qn("w:val"), "en-US")
