@@ -236,18 +236,25 @@ def _height(doc) -> tuple[float, float]:
 
 
 def _cut_one(cv: dict) -> bool:
-    """Drop the last bullet of the oldest role that has two or more, else a
-    service bullet. Same order as the PDF's fit script."""
-    for e in reversed([e for e in (cv.get("experience") or []) if isinstance(e, dict)][:5]):
+    """Drop one bullet, in the PDF fit script's order: the older roles' last
+    bullets down to one a role, oldest first; then a service bullet; then the
+    latest role's, down to three, then to one."""
+    roles = [e for e in (cv.get("experience") or []) if isinstance(e, dict)][:5]
+
+    def cut(e: dict, floor: int) -> bool:
         bullets = [b for b in (e.get("bullets") or [])[:6] if str(b or "").strip()]
-        if len(bullets) > 1:
+        if len(bullets) > floor:
             e["bullets"] = bullets[:-1]
             return True
+        return False
+
+    if any(cut(e, 1) for e in reversed(roles[1:])):
+        return True
     mil = cv.get("military_service")
     if isinstance(mil, dict) and mil.get("key_responsibilities"):
         mil["key_responsibilities"] = list(mil["key_responsibilities"])[:3][:-1]
         return True
-    return False
+    return bool(roles) and (cut(roles[0], 3) or cut(roles[0], 1))
 
 
 def build_docx(cv_data: dict, *, user_id: str, cv_locale: str | None = None,
