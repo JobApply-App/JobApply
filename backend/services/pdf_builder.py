@@ -207,16 +207,48 @@ function fit() {
   if (apply(lo, 0, 0)) {
     var s = largest(lo, hi);
     apply(s, 0, 0);
-    if (s >= hi - 0.001) {
-      var lh = 0, gap = 0;
-      while (lh + LH_STEP <= LH_MAX_ADD + 1e-9 && apply(s, lh + LH_STEP, 0)) lh += LH_STEP;
-      while (gap + GAP_STEP_PX <= GAP_MAX_ADD_PX && apply(s, lh, gap + GAP_STEP_PX)) gap += GAP_STEP_PX;
-      apply(s, lh, gap);
-    }
+    if (s >= hi - 0.001) spread(s);
     fits = true;
   } else {
     while (!(fits = apply(lo, 0, 0)) && cutOne()) cut++;
+    // A cut bullet frees up to two lines: share them out as spacing rather
+    // than leave them empty at the page bottom (Ron, 2026-12-05).
+    if (fits && cut) spread(lo);
     if (!fits) fits = apply(largest(lo * FALLBACK_MIN, lo), 0, 0);
+  }
+  function spread(s) {
+    var lh = 0, gap = 0;
+    while (lh + LH_STEP <= LH_MAX_ADD + 1e-9 && apply(s, lh + LH_STEP, 0)) lh += LH_STEP;
+    while (gap + GAP_STEP_PX <= GAP_MAX_ADD_PX && apply(s, lh, gap + GAP_STEP_PX)) gap += GAP_STEP_PX;
+    apply(s, lh, gap);
+  }
+  // A company that drops to the next line alone, next to others that stay
+  // beside their role, looks like a mistake (Ron, 2026-12-05). When one
+  // entry's organisation starts a new line, every entry of that kind puts it
+  // on its own line, and the page is fitted again with that layout.
+  function wrapped(sel) {
+    return [].slice.call(body.querySelectorAll(sel)).some(function (org) {
+      var role = org.previousElementSibling;
+      if (!role || !org.textContent.trim()) return false;
+      var r = role.getClientRects(), o = org.getClientRects();
+      return r.length > 0 && o.length > 0 && o[0].top - r[r.length - 1].top > 2;
+    });
+  }
+  if (!body.hasAttribute('data-own-line')) {
+    var own = ['.entry-company', '.edu-institution'].filter(wrapped);
+    body.setAttribute('data-own-line', own.join(','));
+    if (own.length) {
+      own.forEach(function (sel) {
+        [].slice.call(body.querySelectorAll(sel)).forEach(function (org) {
+          org.style.display = 'block';
+          var role = org.previousElementSibling;
+          if (role) { role.style.marginInlineEnd = '0'; role.style.paddingInlineEnd = '0'; role.style.borderInlineEnd = 'none'; }
+        });
+      });
+      apply(1, 0, 0);
+      body.setAttribute('data-cut-before', String(cut));
+      return fit();
+    }
   }
   // A bullet whose last line holds one word ("churn.") wastes a line and
   // reads as a mistake (Ron, 2026-12-04). Spacing is tightened a little,
@@ -251,7 +283,8 @@ function fit() {
   });
   [].slice.call(document.querySelectorAll('.hdr-title')).forEach(function (el) { el.style.textWrap = 'balance'; });
   root.setAttribute('data-fit-orphans', tightened + ',' + balanced);
-  root.setAttribute('data-fit-cut', String(cut));
+  root.setAttribute('data-fit-cut', String(cut + (parseInt(body.getAttribute('data-cut-before'), 10) || 0)));
+  root.setAttribute('data-fit-own-line', body.getAttribute('data-own-line') || '');
   root.setAttribute('data-fit-scale', state.s.toFixed(3));
   root.setAttribute('data-fit-body-pt', (bodyPt * state.s).toFixed(2));
   root.setAttribute('data-fit-clipped', fits ? '0' : '1');

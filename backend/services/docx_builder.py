@@ -123,9 +123,29 @@ class _Writer:
     def heading(self, text: str) -> None:
         self.para([(text, {"size": _HEAD_PT, "bold": True})], before=10, after=3)
 
-    def entry(self, title: str, org: str, dates: str) -> None:
+    def fits_one_line(self, title: str, org: str) -> bool:
+        """Whether "title | org" fits on one line of this page."""
+        sec = self.doc.sections[0]
+        width = (sec.page_width - sec.left_margin - sec.right_margin) / 12700
+        return (_text_width(title, self.body, True) + _text_width(f" | {org}", self.body, False)
+                <= width)
+
+    def entry(self, title: str, org: str, dates: str, *, org_own_line: bool = False) -> None:
         """Title and organisation on one line, dates on their own line: no
-        tab stops, whose alignment flips between Word versions in RTL."""
+        tab stops, whose alignment flips between Word versions in RTL. When
+        one entry of a section is too long for that, every entry of the
+        section puts the organisation on the dates line instead, so they all
+        read alike (Ron, 2026-12-05: a company that drops a line alone looks
+        like a mistake)."""
+        if org_own_line:
+            self.para([(title, {"size": self.body, "bold": True})], before=5)
+            parts = [(org, {"size": self.body})] if org else []
+            if dates:
+                parts += [(" | " if org else "", {"size": self.body, "colour": _GREY}),
+                          (dates, {"size": self.body, "colour": _GREY})]
+            if parts:
+                self.para(parts)
+            return
         parts = [(title, {"size": self.body, "bold": True})]
         if org:
             parts += [(" | ", {"size": self.body}), (org, {"size": self.body})]
@@ -290,21 +310,24 @@ def _render(cv: dict, contact: dict, locale: str, L: dict, *, body: float, margi
         w.para([(summary, {"size": w.body})])
 
     experience = [e for e in (cv.get("experience") or []) if isinstance(e, dict)][:5]
+    mil = cv.get("military_service")
+    roles = [(str(e.get("role") or "").strip(), str(e.get("company") or "").strip()) for e in experience]
+    if mil and mil.get("role_title"):
+        roles.append((str(mil.get("role_title") or "").strip(), str(mil.get("unit_type") or "").strip()))
+    org_own_line = not all(w.fits_one_line(t, o) for t, o in roles if o)
     if experience:
         w.heading(L["experience"])
         for e in experience:
             w.entry(str(e.get("role") or "").strip(), str(e.get("company") or "").strip(),
-                    pb._format_year_range(e.get("dates", ""), L["present"]))
+                    pb._format_year_range(e.get("dates", ""), L["present"]), org_own_line=org_own_line)
             w.bullets((e.get("bullets") or [])[:6])
-
-    mil = cv.get("military_service")
 
     def service() -> None:
         if not mil or not mil.get("role_title"):
             return
         w.heading(pb._service_label(mil, L))
         w.entry(str(mil.get("role_title") or "").strip(), str(mil.get("unit_type") or "").strip(),
-                pb._format_year_range(mil.get("dates", ""), L["present"]))
+                pb._format_year_range(mil.get("dates", ""), L["present"]), org_own_line=org_own_line)
         w.bullets((mil.get("key_responsibilities") or [])[:3])
 
     # Same placement as the PDF (research 06 §43, §48): service with lines of
@@ -315,9 +338,11 @@ def _render(cv: dict, contact: dict, locale: str, L: dict, *, body: float, margi
     education = [d for d in (cv.get("education") or []) if isinstance(d, dict)][:3]
     if education:
         w.heading(L["education"])
+        edu_own_line = not all(w.fits_one_line(str(d.get("degree") or "").strip(), str(d.get("institution") or "").strip())
+                               for d in education if str(d.get("institution") or "").strip())
         for d in education:
             w.entry(str(d.get("degree") or "").strip(), str(d.get("institution") or "").strip(),
-                    pb._format_year_range(d.get("dates", ""), L["present"]))
+                    pb._format_year_range(d.get("dates", ""), L["present"]), org_own_line=edu_own_line)
             honors = education_note(d.get("honors"))
             if honors:
                 w.para([(honors, {"size": w.body})])
