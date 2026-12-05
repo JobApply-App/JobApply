@@ -62,7 +62,7 @@ _LIM = {
     "exp_role":      60,
     "exp_company":   80,   # mirrors backend/models/cv.py LIMITS
     "exp_dates":     22,
-    "exp_bullet":   110,   # one printed line holds ~100 chars in 5 of 6 templates (Sage ~70); real hired CVs average ~90 (research 06 §33)
+    "exp_bullet":   200,   # mirrors backend/models/cv.py LIMITS: one line (<=95) or a full two (160-200)
     "edu_degree":    60,
     "edu_inst":      60,   # mirrors backend/models/cv.py LIMITS
     "edu_dates":     20,
@@ -596,11 +596,17 @@ who is also an industry expert. Grounded, direct, specific. Tell the story:
 what was the problem, what did the candidate do, what measurably changed.
 When drawing on SUPPLEMENTAL_ANSWERS, always embed the number the user gave —
 never paraphrase it into a vague adjective.
-One idea per bullet, in one printed line: never more than 110 characters (a
-printed line in our templates holds about 100). There is no minimum: a short,
-complete fact stays short. Let length and sentence shape vary from bullet to
-bullet, because lines of one length and one pattern read as machine-written.
-When a line runs long, split the idea or cut the clause that adds the least.
+One idea per bullet. A printed line in our templates holds about 100
+characters, so a bullet is EITHER one line (up to 95 characters) OR two full
+lines (160 to 200 characters), never in between: a bullet of 96 to 159
+characters leaves a word or two alone on its second line. Most bullets are
+one line. Use two only when the message needs them, and fill the second line
+with what earns it from the profile (the context, the method, the result),
+never with padding. A bullet that runs a little over one line: cut the clause
+that adds the least until it fits one line, or, when the idea needs the room,
+complete it to a full second line. There is no minimum: a short, complete fact
+stays short. Let length and sentence shape vary from bullet to bullet, because
+lines of one length and one pattern read as machine-written.
 
 Weak (forbidden):
   "Orchestrated seamless cross-functional alignment to drive partner success."
@@ -636,8 +642,10 @@ CUT PASS — every bullet must earn its line:
   • Two bullets proving the same thing: keep the stronger, delete the other.
   • Count: never more than 12 bullets in the CV. Delete from the least
     relevant roles first, never the top role's first bullets.
-  • Length: count the characters of every bullet. Any bullet over 110 is
-    shortened now, by cutting its weakest clause; never left for later.
+  • Length: count the characters of every bullet. A bullet of 96 to 159
+    characters is fixed now: cut its weakest clause to one line (95 or less),
+    or complete it to a full second line (160 to 200) when the message needs
+    it. None over 200.
   • Order: experience runs from the latest role to the oldest by end date.
   • Breaks: every profile entry with no employer is in experience, dated.
   • Military: when the profile states an officer rank (lieutenant, captain,
@@ -801,17 +809,17 @@ Ends with a full stop. No stock verbs, no hollow adverbs.>",
 
     "experience": [
       {{
-        "role":    "<string <=45 chars>",
-        "company": "<string <=35 chars>",
+        "role":    "<string <=60 chars>",
+        "company": "<string <=80 chars, copied exactly from profile>",
         "dates":   "<YYYY - YYYY or YYYY - Present, copied exactly from profile, <=22 chars>",
         "bullets": [
-          "<XYZ bullet, one printed line, never over 110 chars, no minimum. Opens with a strong action verb. \
+          "<XYZ bullet: one printed line (<=95 chars) or two full lines (160-200 chars), never 96-159; no minimum. Opens with a strong action verb. \
 Follows the XYZ structure: achievement + measurable proof + method. \
 NEVER ends with a preposition, article, or incomplete phrase. \
 Most relevant role (whatever its date): 3-4 bullets. \
 Supporting roles: 1-3 focused bullets. Never pad with weak bullets to hit a count.>",
-          "<XYZ bullet, one printed line>",
-          "<XYZ bullet, one printed line>"
+          "<XYZ bullet, one line or two full lines>",
+          "<XYZ bullet, one line or two full lines>"
         ]
       }}
     ],
@@ -1748,6 +1756,31 @@ def _drop_employed_breaks(data: dict, user_id: str) -> dict:
 # "--" INTO an em-dash instead of removing it).
 
 
+def _company_key(name: str) -> str:
+    """A company name compared loosely: case, "&" or "and", punctuation."""
+    text = re.sub(r"\s*&\s*", " and ", str(name or "").lower())
+    return " ".join(re.sub(r"[^\w\s]", " ", text).split())
+
+
+def _restore_company_names(data: dict, user_id: str) -> dict:
+    """Put back the profile's spelling of each employer. The prompt says to
+    copy company names exactly, but the writer still turned "Solution -
+    Insurance and Financial Agency" into "... Insurance & Financial Agency"
+    (Ron, 2026-12-05). A company matches when only case, "&"/"and" or
+    punctuation differ; anything else is left as the writer put it."""
+    spelled = {}
+    for e in _resolve_profile(user_id).get("experience", []):
+        name = str(e.get("company") or "").strip()
+        if name:
+            spelled.setdefault(_company_key(name), name)
+    for e in data.get("experience") or []:
+        if isinstance(e, dict) and e.get("company"):
+            exact = spelled.get(_company_key(e["company"]))
+            if exact and exact != e["company"]:
+                e["company"] = exact
+    return data
+
+
 def _sanitize_ai_tells(data: object) -> object:
     """Recursively walk cv_data and sanitise all string values in-place."""
     if isinstance(data, str):
@@ -2209,6 +2242,7 @@ class TailorAgent:
         )
         cv_data = _drop_employed_breaks(cv_data, self.user_id)
         cv_data = _sanitize_ai_tells(cv_data)
+        cv_data = _restore_company_names(cv_data, self.user_id)
 
         # Zero-hallucination gate — active, not log-only (2026-08-21).
         # Every bullet with a number/entity the profile can't support is
@@ -2283,7 +2317,8 @@ class TailorAgent:
             f"3. Rewrite ONLY those bullets so each one naturally integrates one or "
             f"   more of the MISSING keywords while remaining factually grounded "
             f"   in the candidate's demonstrated experience.\n"
-            f"   — Maximum {_LIM['exp_bullet']} characters per bullet.\n"
+            f"   — Each bullet is one line (up to 95 characters) or two full lines "
+            f"     (160 to {_LIM['exp_bullet']}), never 96 to 159.\n"
             f"   — Every metric, date, and company name must stay accurate.\n"
             f"   — No keyword-stuffing: each keyword must appear in a meaningful "
             f"     sentence where it earns its place.\n"
@@ -2353,6 +2388,7 @@ class TailorAgent:
         )
         refined = _drop_employed_breaks(refined, self.user_id)
         refined = _sanitize_ai_tells(refined)
+        refined = _restore_company_names(refined, self.user_id)
 
         logger.info(
             "TailorAgent.refine OK  exps=%d  injected_kw=%s",

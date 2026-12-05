@@ -70,3 +70,66 @@ def test_the_word_file_has_no_completed():
     texts = [p.text for p in d.paragraphs]
     assert any("Reichman University" in t for t in texts)
     assert not any("Completed" in t for t in texts)
+
+
+# ── The Word file fits one page (Ron's DOCX, 2026-12-05) ─────────────────────
+
+def _long_cv():
+    bullet = ("Re-engaged hundreds of at-risk accounts, negotiating exclusivity agreements "
+              "with 30+ enterprise clients across the region.")
+    return {
+        "header": {"target_title": "Customer Success Manager | Financial Services"},
+        "summary": "Customer success and account management lead. " * 6,
+        "experience": [{"role": f"Role {i}", "company": f"Company {i}", "dates": "2020 - 2023",
+                        "bullets": [bullet] * 4} for i in range(5)],
+        "military_service": {"role_title": "Bureau Clerk", "unit_type": "IDF", "dates": "2018 - 2020",
+                             "key_responsibilities": [bullet, bullet]},
+        "education": [{"degree": "B.A. Business Administration", "institution": "Reichman University",
+                       "dates": "2020 - 2023"}],
+        "skills": {"categories": [{"label": "Skills", "items": ["Account Retention", "Onboarding"]}]},
+        "languages": [{"language": "Hebrew", "level": "Native"}],
+    }
+
+
+def test_a_long_word_file_is_fitted_to_one_page_within_the_rulebook():
+    docx = pytest.importorskip("docx")
+    pytest.importorskip("pymupdf")
+    from backend.services.docx_builder import build_docx, _height
+    d = docx.Document(io.BytesIO(build_docx(_long_cv(), user_id="u", contact=_CONTACT)))
+    needed, page = _height(d)
+    sec = d.sections[0]
+    assert needed <= page, f"{needed:.0f} of {page:.0f}pt"
+    assert sec.left_margin.cm >= 1.27 - 0.01 and d.styles["Normal"].font.size.pt >= 10
+    bullets = [p.text for p in d.paragraphs if p.style.name == "List Bullet"]
+    assert 5 <= len(bullets) < 22, "bullets were cut from the oldest roles, one a role kept"
+
+
+def test_a_short_word_file_keeps_the_roomy_layout():
+    docx = pytest.importorskip("docx")
+    pytest.importorskip("pymupdf")
+    from backend.services.docx_builder import build_docx
+    d = docx.Document(io.BytesIO(build_docx(_CV, user_id="u", contact=_CONTACT)))
+    assert round(d.sections[0].left_margin.cm, 1) == 2.0
+    assert d.styles["Normal"].font.size.pt == 10.5
+
+
+def test_line_spacing_is_set_not_inherited():
+    """The template's defaults add 1.15 spacing; the measurement assumed none
+    and called a ~113% page 98%."""
+    docx = pytest.importorskip("docx")
+    from backend.services.docx_builder import build_docx
+    d = docx.Document(io.BytesIO(build_docx(_CV, user_id="u", contact=_CONTACT)))
+    assert d.styles["Normal"].paragraph_format.line_spacing in (1.15, 1.0)
+
+
+# ── Company names keep the profile's spelling (2026-12-05) ───────────────────
+
+def test_a_company_gets_the_profiles_spelling_back(monkeypatch):
+    from backend.agents import tailor
+    monkeypatch.setattr(tailor, "_resolve_profile", lambda uid: {"experience": [
+        {"company": "Solution - Insurance and Financial Agency"}, {"company": "GO-OUT"}]})
+    cv = {"experience": [{"company": "Solution - Insurance & Financial Agency"},
+                         {"company": "go-out"}, {"company": "Northwind"}]}
+    out = tailor._restore_company_names(cv, "u")
+    assert [e["company"] for e in out["experience"]] == [
+        "Solution - Insurance and Financial Agency", "GO-OUT", "Northwind"]
