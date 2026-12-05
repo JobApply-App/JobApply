@@ -48,9 +48,12 @@ _MIN_JD_CHARS = 300   # keep in lock-step with _LLM_MIN_JD_CHARS in match_score_
 
 # ── Weights (single source of truth, documented in module docstring) ──────────
 
-W_COMPETENCY = 0.60
-W_IMPACT     = 0.25
-W_LOCAL      = 0.15
+# Competency and impact only, in their old 60:25 ratio. Until 2026-12-05 a
+# third term, W_LOCAL = 0.15, took match_score_service's title proxy: fixed
+# product-manager/customer-success title tiers that never read the profile,
+# so an engineer's backend job lost ATS points for its title.
+W_COMPETENCY = 12 / 17   # 0.60 / 0.85
+W_IMPACT     =  5 / 17   # 0.25 / 0.85
 
 W_MUST_HAVE  = 0.75
 W_NICE_HAVE  = 0.25
@@ -168,7 +171,6 @@ class AtsMatchResult(BaseModel):
     competency_score:  float
     competency_detail: list[CompetencyMatch]
     impact:            ImpactDensityResult
-    local_score:       float
     legacy_company:    Optional[str] = None    # set when Principle-2 floor applied
     gap_analysis:      list[str] = Field(default_factory=list)  # unmet must-haves
 
@@ -436,7 +438,6 @@ def compute_ats_match(
     structured_jd:  "object",
     cv_data:        dict,
     entity_scores:  list[dict],
-    local_score:    float,
     target_company: str = "",
     user_prefs:     dict | None = None,
 ) -> AtsMatchResult:
@@ -471,7 +472,6 @@ def compute_ats_match(
     composite = (
         W_COMPETENCY * comp_score
         + W_IMPACT   * impact.score
-        + W_LOCAL    * max(0.0, min(local_score, 100.0))
     )
     final = round(knockout.multiplier * composite, 1)
 
@@ -482,7 +482,6 @@ def compute_ats_match(
         competency_score=round(comp_score, 1),
         competency_detail=comp_detail,
         impact=impact,
-        local_score=round(local_score, 1),
         legacy_company=legacy,
         gap_analysis=gaps,
     )
