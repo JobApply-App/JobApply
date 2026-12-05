@@ -103,10 +103,14 @@ def test_no_years_of_experience_phrase():
     assert 'Never state "N years of experience"' in PROMPT
 
 
-def test_bullets_fit_one_printed_line():
-    assert "never more than 110 characters" in PROMPT
+def test_a_bullet_is_one_line_or_two_full_lines():
+    """Ron, 2026-12-05: no hard one-line rule (it can cut the message), but no
+    bullet that leaves a word or two alone on its second line."""
+    assert "up to 95 characters" in PROMPT and "160 to 200 characters" in PROMPT
+    assert "96 to 159" in PROMPT
+    assert "never more than 110 characters" not in PROMPT
     assert "70-100" not in PROMPT          # equal lengths read as machine-written
-    assert LIMITS["exp_bullet"] == tailor._LIM["exp_bullet"] == 110
+    assert LIMITS["exp_bullet"] == tailor._LIM["exp_bullet"] == 200
 
 
 # ── Founder's decisions of 2026-12-03, from the second research report
@@ -187,7 +191,7 @@ def test_no_clause_the_profile_does_not_state():
 
 def test_final_check_counts_length_order_and_officer():
     step5 = PROMPT.split("STEP 5")[1].split("HONESTY LINE")[0]
-    assert "Any bullet over 110" in step5
+    assert "96 to 159" in step5 and "None over 200" in step5
     assert "latest role to the oldest" in step5
     assert "A one-line entry for an officer is an error" in step5
 

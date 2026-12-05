@@ -263,6 +263,7 @@ def _page_state(cv, template_id, locale, contact):
                 edges: lines.map(l => { const r = document.createRange(); r.selectNodeContents(l);
                                         const b = r.getBoundingClientRect(); return [Math.round(b.left), Math.round(b.right)]; }),
                 roleBar: parseFloat(getComputedStyle(role).borderInlineEndWidth),
+                ownLine: document.documentElement.getAttribute('data-fit-own-line') || '',
                 companyBar: parseFloat(getComputedStyle(company).borderInlineStartWidth),
               };
             }""")
@@ -303,4 +304,6 @@ def test_stacked_contact_lines_align_to_one_side_in_hebrew(template_id):
 @pytest.mark.parametrize("template_id", [t["id"] for t in pdf_builder.TEMPLATE_REGISTRY])
 def test_the_bar_ends_the_role_not_starts_the_company(template_id):
     state = _page_state(EN_CV, template_id, "en", SHORT_CONTACT)
-    assert state["roleBar"] > 0 and state["companyBar"] == 0
+    # When a company has its own line (2026-12-05) there is no bar at all.
+    assert state["companyBar"] == 0
+    assert state["roleBar"] > 0 or ".entry-company" in state["ownLine"]

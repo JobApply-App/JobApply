@@ -43,6 +43,7 @@ post-processor silently enforcing another.
 """
 from __future__ import annotations
 
+import re
 from typing import Any, List, Optional
 
 from pydantic import (
@@ -62,7 +63,7 @@ LIMITS: dict[str, int] = {
     "exp_role":       60,   # raised from 45 — "Team Manager - Partnerships & Customer Success" (46) lost its last word (2026-12-04)
     "exp_company":    80,   # raised from 35 — "Microsoft x Reichman University x Tel Aviv Museum" (49) lost "Tel Aviv Museum", and a Copilot edit restoring it failed validation (2026-12-04)
     "exp_dates":      22,
-    "exp_bullet":    110,   # one printed line: ~100 chars in 5 of 6 templates (2026-11-30)
+    "exp_bullet":    200,   # two full printed lines at most; a bullet is one line (<=95) or a full two (160-200), never a word or two over (Ron, 2026-12-05)
     "edu_degree":     60,
     "edu_inst":       60,   # raised from 35 — "IDF School of Computer Professions" is 34, "Reichman University (IDC Herzliya)" 34, longer names were cut mid-word
     "edu_dates":      20,
@@ -78,6 +79,23 @@ LIMITS: dict[str, int] = {
     "lang_level":     35,
     "volunteering":  120,
 }
+
+
+# A degree or course on a CV is one the candidate finished; saying so adds
+# nothing (Ron, 2026-12-04). Only a bare status is dropped: "Graduated with
+# Distinction" or "Expected 2026" says something and stays.
+_COMPLETION_ONLY = re.compile(
+    r"^\s*(?:completed?|graduated|finished|done|certified|הושלם|הושלמה|הסתיים|הסתיימה|"
+    r"סיים|סיימה|סיימתי|בוגר|בוגרת)\s*\.?\s*$",
+    re.IGNORECASE,
+)
+
+
+def education_note(text: object) -> str:
+    """An education line's honors text, or "" when it only says the program
+    was completed."""
+    text = str(text or "").strip()
+    return "" if _COMPLETION_ONLY.match(text) else text
 
 
 def clip_at_word(text: str, limit: int) -> str:
@@ -148,7 +166,8 @@ class ExperienceEntry(_Base):
         default_factory=list,
         description=(
             "XYZ-structured achievement bullets: achievement + measurable proof + method. "
-            f"Target {LIMITS['exp_bullet']} chars; not hard-truncated, because mid-word "
+            f"One printed line (<=95 chars) or two full lines (160-{LIMITS['exp_bullet']}), never 96-159; "
+            "not hard-truncated, because mid-word "
             "truncation reads worse than a slightly long line."
         ),
     )

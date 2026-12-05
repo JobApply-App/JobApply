@@ -35,7 +35,7 @@ from dotenv import load_dotenv
 from backend.services.llm_client import call_llm
 from backend.services.user_profile import build_full_text, resolve_profile
 from backend.schemas.job import JobMatch
-from backend.models.cv import CVDataSchema, normalize_cv
+from backend.models.cv import CVDataSchema, education_note, normalize_cv
 from backend.utilities.ai_scrubber import clean_ai_text as _sanitize_str
 from backend.utilities.json_repair import parse_json_robust
 
@@ -62,7 +62,7 @@ _LIM = {
     "exp_role":      60,
     "exp_company":   80,   # mirrors backend/models/cv.py LIMITS
     "exp_dates":     22,
-    "exp_bullet":   110,   # one printed line holds ~100 chars in 5 of 6 templates (Sage ~70); real hired CVs average ~90 (research 06 §33)
+    "exp_bullet":   200,   # mirrors backend/models/cv.py LIMITS: one line (<=95) or a full two (160-200)
     "edu_degree":    60,
     "edu_inst":      60,   # mirrors backend/models/cv.py LIMITS
     "edu_dates":     20,
@@ -596,11 +596,17 @@ who is also an industry expert. Grounded, direct, specific. Tell the story:
 what was the problem, what did the candidate do, what measurably changed.
 When drawing on SUPPLEMENTAL_ANSWERS, always embed the number the user gave —
 never paraphrase it into a vague adjective.
-One idea per bullet, in one printed line: never more than 110 characters (a
-printed line in our templates holds about 100). There is no minimum: a short,
-complete fact stays short. Let length and sentence shape vary from bullet to
-bullet, because lines of one length and one pattern read as machine-written.
-When a line runs long, split the idea or cut the clause that adds the least.
+One idea per bullet. A printed line in our templates holds about 100
+characters, so a bullet is EITHER one line (up to 95 characters) OR two full
+lines (160 to 200 characters), never in between: a bullet of 96 to 159
+characters leaves a word or two alone on its second line. Most bullets are
+one line. Use two only when the message needs them, and fill the second line
+with what earns it from the profile (the context, the method, the result),
+never with padding. A bullet that runs a little over one line: cut the clause
+that adds the least until it fits one line, or, when the idea needs the room,
+complete it to a full second line. There is no minimum: a short, complete fact
+stays short. Let length and sentence shape vary from bullet to bullet, because
+lines of one length and one pattern read as machine-written.
 
 Weak (forbidden):
   "Orchestrated seamless cross-functional alignment to drive partner success."
@@ -636,8 +642,10 @@ CUT PASS — every bullet must earn its line:
   • Two bullets proving the same thing: keep the stronger, delete the other.
   • Count: never more than 12 bullets in the CV. Delete from the least
     relevant roles first, never the top role's first bullets.
-  • Length: count the characters of every bullet. Any bullet over 110 is
-    shortened now, by cutting its weakest clause; never left for later.
+  • Length: count the characters of every bullet. A bullet of 96 to 159
+    characters is fixed now: cut its weakest clause to one line (95 or less),
+    or complete it to a full second line (160 to 200) when the message needs
+    it. None over 200.
   • Order: experience runs from the latest role to the oldest by end date.
   • Breaks: every profile entry with no employer is in experience, dated.
   • Military: when the profile states an officer rank (lieutenant, captain,
@@ -801,17 +809,17 @@ Ends with a full stop. No stock verbs, no hollow adverbs.>",
 
     "experience": [
       {{
-        "role":    "<string <=45 chars>",
-        "company": "<string <=35 chars>",
+        "role":    "<string <=60 chars>",
+        "company": "<string <=80 chars, copied exactly from profile>",
         "dates":   "<YYYY - YYYY or YYYY - Present, copied exactly from profile, <=22 chars>",
         "bullets": [
-          "<XYZ bullet, one printed line, never over 110 chars, no minimum. Opens with a strong action verb. \
+          "<XYZ bullet: one printed line (<=95 chars) or two full lines (160-200 chars), never 96-159; no minimum. Opens with a strong action verb. \
 Follows the XYZ structure: achievement + measurable proof + method. \
 NEVER ends with a preposition, article, or incomplete phrase. \
 Most relevant role (whatever its date): 3-4 bullets. \
 Supporting roles: 1-3 focused bullets. Never pad with weak bullets to hit a count.>",
-          "<XYZ bullet, one printed line>",
-          "<XYZ bullet, one printed line>"
+          "<XYZ bullet, one line or two full lines>",
+          "<XYZ bullet, one line or two full lines>"
         ]
       }}
     ],
@@ -825,7 +833,8 @@ Supporting roles: 1-3 focused bullets. Never pad with weak bullets to hit a coun
 'Graduated with Distinction'. NEVER add contextual commentary, personal narrative, \
 or circumstantial notes (e.g., do NOT append the circumstances under which a
 credential was earned, such as 'while working full-time', or \
-'achieved while employed full-time'). Credential record only. Empty string if none.>",
+'achieved while employed full-time'). Never a bare completion status ('Completed', \
+'Graduated'): every degree on a CV was finished. Credential record only. Empty string if none.>",
         "coursework":  "<string <=80 chars — only courses directly relevant to THIS JD, or empty>"
       }}
     ],
@@ -1136,7 +1145,7 @@ def _enforce_limits(data: dict) -> dict:
             "degree":      _clip_word(e.get("degree"),      _LIM["edu_degree"]),
             "institution": _clip_word(e.get("institution"), _LIM["edu_inst"]),
             "dates":       _clip_dates(e.get("dates"),             _LIM["edu_dates"]),
-            "honors":      _clip_word(e.get("honors"),      _LIM["edu_honors"]),
+            "honors":      _clip_word(education_note(e.get("honors")), _LIM["edu_honors"]),
             "coursework":  _clip_word(e.get("coursework"),  _LIM["edu_course"]),
         })
     data["education"] = clamped_edu
@@ -1440,7 +1449,7 @@ def _inject_static_sections(
                         "degree":      e.get("degree", ""),
                         "institution": e.get("school") or e.get("institution", ""),
                         "dates":       e.get("period") or e.get("dates") or e.get("year", ""),
-                        "honors":      e.get("status") or e.get("honors", ""),
+                        "honors":      education_note(e.get("status") or e.get("honors", "")),
                         "coursework":  e.get("coursework") or e.get("field", ""),
                     })
                 elif e.get("certification"):
@@ -1449,7 +1458,7 @@ def _inject_static_sections(
                         "degree":      e.get("certification", ""),
                         "institution": e.get("provider") or e.get("institution", ""),
                         "dates":       e.get("period") or e.get("dates") or e.get("year", ""),
-                        "honors":      e.get("status") or e.get("honors", ""),
+                        "honors":      education_note(e.get("status") or e.get("honors", "")),
                         "coursework":  e.get("details") or e.get("coursework", ""),
                     })
             if canonical_edu:
@@ -1745,6 +1754,111 @@ def _drop_employed_breaks(data: dict, user_id: str) -> dict:
 # outreach_service.py's clean_ai_text() needs the exact same rules, and having
 # two copies is how the dash regex drifted out of sync there (it used to turn
 # "--" INTO an em-dash instead of removing it).
+
+
+def _company_key(name: str) -> str:
+    """A company name compared loosely: case, "&" or "and", punctuation."""
+    text = re.sub(r"\s*&\s*", " and ", str(name or "").lower())
+    return " ".join(re.sub(r"[^\w\s]", " ", text).split())
+
+
+def _restore_company_names(data: dict, user_id: str) -> dict:
+    """Put back the profile's spelling of each employer. The prompt says to
+    copy company names exactly, but the writer still turned "Solution -
+    Insurance and Financial Agency" into "... Insurance & Financial Agency"
+    (Ron, 2026-12-05). A company matches when only case, "&"/"and" or
+    punctuation differ; anything else is left as the writer put it."""
+    spelled = {}
+    for e in _resolve_profile(user_id).get("experience", []):
+        name = str(e.get("company") or "").strip()
+        if name:
+            spelled.setdefault(_company_key(name), name)
+    for e in data.get("experience") or []:
+        if isinstance(e, dict) and e.get("company"):
+            exact = spelled.get(_company_key(e["company"]))
+            if exact and exact != e["company"]:
+                e["company"] = exact
+    return data
+
+
+# ── Bullet length: one line or two full lines ────────────────────────────────
+# The prompt asks for a bullet of up to 95 characters (one printed line) or
+# 160-200 (two full lines), and the writer ignores it: Ron's two CVs of
+# 2026-12-05 had every bullet at 104-153 characters, each leaving a few words
+# alone on a second line. The page filled with half-empty lines and the
+# fitting then dropped bullets from the older roles (11 written, 4 left out
+# of the Word file, 6 of the PDF). Counting is done here, in code, and only
+# the bullets in the gap go to a short second call.
+_ONE_LINE, _TWO_LINES = 95, 160
+_LENGTH_MODEL = "claude-haiku-4-5"
+_NUMBER = re.compile(r"\d[\d,.]*")
+
+_LENGTH_SYSTEM = """You fix the length of CV bullets. Each bullet below runs a \
+little over one printed line, which leaves a few words alone on a second line.
+For each one, return EITHER:
+- one line: 95 characters or fewer. Cut the clause that adds the least; keep \
+the action, the numbers and the result. This is the usual choice.
+- two full lines: 160 to 200 characters, only when the message needs the \
+room. Fill the second line with the context, method or result taken from the \
+PROFILE below. Never add a number, name, tool or claim the PROFILE does not \
+state.
+Keep the bullet's language and its meaning.
+Return JSON only: {"bullets": [{"id": "<id>", "text": "<bullet>"}]}"""
+
+
+def _in_gap(text: str) -> bool:
+    return _ONE_LINE < len(text.strip()) < _TWO_LINES
+
+
+async def _fix_bullet_lengths(cv_data: dict, profile_text: str, user_id: str) -> dict:
+    """Rewrite the bullets of 96-159 characters to one line or two full ones.
+    A rewrite is kept only when it lands in range and brings no number that is
+    not in the bullet or the profile; otherwise the bullet stays as written.
+    The grounding gate still runs after this."""
+    slots: dict[str, tuple[list, int]] = {}
+    for i, e in enumerate(cv_data.get("experience") or []):
+        if isinstance(e, dict):
+            for j, b in enumerate(e.get("bullets") or []):
+                if isinstance(b, str) and _in_gap(b):
+                    slots[f"e{i}.{j}"] = (e["bullets"], j)
+    mil = cv_data.get("military_service")
+    if isinstance(mil, dict):
+        for j, b in enumerate(mil.get("key_responsibilities") or []):
+            if isinstance(b, str) and _in_gap(b):
+                slots[f"m{j}"] = (mil["key_responsibilities"], j)
+    if not slots:
+        return cv_data
+
+    listing = "\n".join(f'{k}: {lst[j].strip()}' for k, (lst, j) in slots.items())
+    try:
+        result = await call_llm(
+            system=_LENGTH_SYSTEM + "\n\nPROFILE:\n" + profile_text,
+            messages=[{"role": "user", "content": listing}],
+            model=_LENGTH_MODEL, max_tokens=2000, temperature=0.0,
+            purpose="tailor_bullet_length", user_id=user_id,
+        )
+        fixed = parse_json_robust(result.text, context="tailor_bullet_length") or {}
+    except Exception as exc:
+        logger.warning("[tailor] bullet length pass failed, bullets kept as written: %s", exc)
+        return cv_data
+
+    known = set(_NUMBER.findall(profile_text))
+    done = 0
+    for item in fixed.get("bullets") or []:
+        slot = slots.get(str((item or {}).get("id")))
+        text = str((item or {}).get("text") or "").strip()
+        if not slot or not text:
+            continue
+        lst, j = slot
+        n = len(text)
+        if not (n <= _ONE_LINE or _TWO_LINES <= n <= _LIM["exp_bullet"]):
+            continue
+        if set(_NUMBER.findall(text)) - known - set(_NUMBER.findall(lst[j])):
+            continue
+        lst[j] = text
+        done += 1
+    logger.info("[tailor] bullet length: %d of %d bullets in the 96-159 gap fixed", done, len(slots))
+    return cv_data
 
 
 def _sanitize_ai_tells(data: object) -> object:
@@ -2208,6 +2322,8 @@ class TailorAgent:
         )
         cv_data = _drop_employed_breaks(cv_data, self.user_id)
         cv_data = _sanitize_ai_tells(cv_data)
+        cv_data = _restore_company_names(cv_data, self.user_id)
+        cv_data = await _fix_bullet_lengths(cv_data, profile_text, self.user_id)
 
         # Zero-hallucination gate — active, not log-only (2026-08-21).
         # Every bullet with a number/entity the profile can't support is
@@ -2282,7 +2398,8 @@ class TailorAgent:
             f"3. Rewrite ONLY those bullets so each one naturally integrates one or "
             f"   more of the MISSING keywords while remaining factually grounded "
             f"   in the candidate's demonstrated experience.\n"
-            f"   — Maximum {_LIM['exp_bullet']} characters per bullet.\n"
+            f"   — Each bullet is one line (up to 95 characters) or two full lines "
+            f"     (160 to {_LIM['exp_bullet']}), never 96 to 159.\n"
             f"   — Every metric, date, and company name must stay accurate.\n"
             f"   — No keyword-stuffing: each keyword must appear in a meaningful "
             f"     sentence where it earns its place.\n"
@@ -2352,6 +2469,7 @@ class TailorAgent:
         )
         refined = _drop_employed_breaks(refined, self.user_id)
         refined = _sanitize_ai_tells(refined)
+        refined = _restore_company_names(refined, self.user_id)
 
         logger.info(
             "TailorAgent.refine OK  exps=%d  injected_kw=%s",
