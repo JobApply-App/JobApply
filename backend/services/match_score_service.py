@@ -1457,7 +1457,7 @@ async def _llm_dual_score(
 #   • The LLM semantic composite keeps the MAJORITY share because Principles
 #     2 & 3 (company legacy, exploration freedom) are enforced at the prompt
 #     level — the semantic scorer is where pivots and legacy get their credit.
-#   • The ATS base_score (evidence-backed coverage + impact + local) gets a
+#   • The ATS base_score (evidence-backed coverage + impact) gets a
 #     strong minority share, so a profile with no evidence for the JD's
 #     must-haves can no longer show 90+ while the ATS panel shows 45.
 #   • A Layer-0 knockout failure caps the unified total outright: a provable
@@ -1846,7 +1846,6 @@ def _run_ats_engine(
     cv_data: dict,
     jd_text: str,
     company_name: str,
-    local: float,
     user_id: str,
     must_haves: list[str],
     nice_haves: list[str],
@@ -1897,7 +1896,6 @@ def _run_ats_engine(
             structured_jd=structured,
             cv_data=cv_data,
             entity_scores=list(entities),
-            local_score=local,
             target_company=company_name,
             user_prefs=prefs,
         )
@@ -2025,7 +2023,6 @@ def _persist_score_audit(
                 "ats_base":   ats.base_score,
                 "competency": ats.competency_score,
                 "impact":     ats.impact.score,
-                "local":      ats.local_score,
                 "knockout_failed":  not ats.knockout.passed,
                 "knockout_reasons": ats.knockout.reasons,
                 "legacy_company":   ats.legacy_company,
@@ -2201,7 +2198,7 @@ async def compute_match_score_async(
     )
 
     # ATS Match Engine — None ⇒ degrade gracefully to the pure LLM composite.
-    ats = _run_ats_engine(cv_data, jd_text, company_name, local, user_id,
+    ats = _run_ats_engine(cv_data, jd_text, company_name, user_id,
                           must_haves, nice_haves, entity_scores)
 
     # Culture fit (JOB-20) — bounded ±5 post-blend delta; all-None when there
