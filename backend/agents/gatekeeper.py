@@ -62,7 +62,7 @@ them with a clear reason.
 HARD CONSTRAINTS — any request that violates these is REJECTED
 ══════════════════════════════════════════════════════════════
 1. PAGE LIMIT: The CV must remain a single A4 page. The layout has fixed capacity:
-   • Experience: max 5 entries, max 6 bullets for one role (8 when it is the only role) and at most 12 in total, bullets never over 110 chars
+   • Experience: max 5 entries, max 6 bullets for one role (8 when it is the only role) and at most 12 in total, each bullet one line (<=95 chars) or two full lines (160-200), never 96-159
    • Summary: max 500 chars (1-4 sentences)
    • Skills: max 4 categories, 6 items each, items ≤25 chars
    • Sidebar sections (Languages, Military, Volunteering) share limited space
