@@ -191,14 +191,22 @@ function fit() {
     for (var i = 0; i < 12; i++) { var m = (a + b) / 2; if (apply(m, 0, 0)) a = m; else b = m; }
     return a;
   }
+  // Order: the older roles' last bullets, down to one a role, oldest first;
+  // then the service bullets; then the latest role, down to three, then to
+  // one. The latest role is cut last: a CV that kept one line of it and
+  // three of an older role read upside down (Ron, 2026-12-05).
   function cutOne() {
     var exp = [].slice.call(body.querySelectorAll('ul.bullets[data-cut="exp"]'));
-    for (var i = exp.length - 1; i >= 0; i--) {
+    for (var i = exp.length - 1; i >= 1; i--) {
       if (exp[i].children.length > 1) { exp[i].lastElementChild.remove(); return true; }
     }
     var mil = [].slice.call(body.querySelectorAll('ul.bullets[data-cut="mil"]'));
     for (var j = mil.length - 1; j >= 0; j--) {
       if (mil[j].children.length) { mil[j].lastElementChild.remove(); return true; }
+    }
+    var floors = [3, 1];
+    for (var k = 0; k < floors.length; k++) {
+      if (exp[0] && exp[0].children.length > floors[k]) { exp[0].lastElementChild.remove(); return true; }
     }
     return false;
   }
@@ -225,7 +233,9 @@ function fit() {
   // A company that drops to the next line alone, next to others that stay
   // beside their role, looks like a mistake (Ron, 2026-12-05). When one
   // entry's organisation starts a new line, every entry of that kind puts it
-  // on its own line, and the page is fitted again with that layout.
+  // on its own line, but only when the page still fits at 10pt with no
+  // bullet cut: a line per role cost 2-5 bullets when it was unconditional
+  // (Ron's Cloudinary CV, 2026-12-05). Otherwise the layout stays as it was.
   function wrapped(sel) {
     return [].slice.call(body.querySelectorAll(sel)).some(function (org) {
       var role = org.previousElementSibling;
@@ -234,21 +244,27 @@ function fit() {
       return r.length > 0 && o.length > 0 && o[0].top - r[r.length - 1].top > 2;
     });
   }
-  if (!body.hasAttribute('data-own-line')) {
-    var own = ['.entry-company', '.edu-institution'].filter(wrapped);
-    body.setAttribute('data-own-line', own.join(','));
-    if (own.length) {
-      own.forEach(function (sel) {
-        [].slice.call(body.querySelectorAll(sel)).forEach(function (org) {
-          org.style.display = 'block';
-          var role = org.previousElementSibling;
-          if (role) { role.style.marginInlineEnd = '0'; role.style.paddingInlineEnd = '0'; role.style.borderInlineEnd = 'none'; }
-        });
+  function ownLine(sel, on) {
+    [].slice.call(body.querySelectorAll(sel)).forEach(function (org) {
+      org.style.display = on ? 'block' : '';
+      var role = org.previousElementSibling;
+      if (role) ['marginInlineEnd', 'paddingInlineEnd', 'borderInlineEnd'].forEach(function (k) {
+        role.style[k] = on ? (k === 'borderInlineEnd' ? 'none' : '0') : '';
       });
+    });
+  }
+  if (!body.hasAttribute('data-own-line')) {
+    var own = cut ? [] : ['.entry-company', '.edu-institution'].filter(wrapped);
+    var kept = state;
+    own.forEach(function (sel) { ownLine(sel, true); });
+    if (own.length && apply(lo, 0, 0)) {
+      body.setAttribute('data-own-line', own.join(','));
       apply(1, 0, 0);
-      body.setAttribute('data-cut-before', String(cut));
       return fit();
     }
+    own.forEach(function (sel) { ownLine(sel, false); });
+    body.setAttribute('data-own-line', '');
+    if (own.length) apply(kept.s, kept.lh, kept.gap);
   }
   // A bullet whose last line holds one word ("churn.") wastes a line and
   // reads as a mistake (Ron, 2026-12-04). Spacing is tightened a little,
@@ -283,7 +299,7 @@ function fit() {
   });
   [].slice.call(document.querySelectorAll('.hdr-title')).forEach(function (el) { el.style.textWrap = 'balance'; });
   root.setAttribute('data-fit-orphans', tightened + ',' + balanced);
-  root.setAttribute('data-fit-cut', String(cut + (parseInt(body.getAttribute('data-cut-before'), 10) || 0)));
+  root.setAttribute('data-fit-cut', String(cut));
   root.setAttribute('data-fit-own-line', body.getAttribute('data-own-line') || '');
   root.setAttribute('data-fit-scale', state.s.toFixed(3));
   root.setAttribute('data-fit-body-pt', (bodyPt * state.s).toFixed(2));

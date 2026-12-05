@@ -108,6 +108,63 @@ def test_a_long_cv_loses_old_bullets_not_text_size(template_id):
     assert sum(f"weekly 4.{j} review" in text for j in range(6)) <= sum(f"weekly 0.{j} review" in text for j in range(6))
 
 
+def _top_heavy_cv():
+    line = "Coordinated cross-functional reviews with product, finance and operations leads to keep launches on schedule, item {}."
+    return {**LONG_CV, "experience": [
+        {"role": f"Role {i}", "company": "Company", "dates": f"{2025 - 2 * i} - {2026 - 2 * i}",
+         "bullets": [line.format(f"{i}.{j}") for j in range(6 if i == 0 else 1)]}
+        for i in range(5)],
+        "military_service": {"role_title": "Bureau Clerk", "unit_type": "IDF", "dates": "2018 - 2020",
+                             "key_responsibilities": [line.format(f"m.{j}") for j in range(3)]}}
+
+
+@pytest.mark.parametrize("template_id", TEMPLATE_IDS)
+def test_the_latest_role_is_cut_last(template_id):
+    """Ron's Cloudinary CV (2026-12-05) kept one bullet of its latest role
+    while older roles kept theirs: the latest role is now cut last."""
+    text = _render(_top_heavy_cv(), template_id)[0].get_text().replace("\n", " ")
+    latest = sum(f"item 0.{j}." in text for j in range(6))
+    service = sum(f"item m.{j}." in text for j in range(3))
+    assert service < 3, f"{template_id}: nothing was cut; the test proves nothing"
+    assert latest == 6 or service == 0, f"{template_id}: latest role cut to {latest} while {service} service bullet(s) stayed"
+
+
+@pytest.mark.parametrize("template_id", TEMPLATE_IDS)
+@pytest.mark.parametrize("cv", [SHORT_CV, LONG_CV], ids=["short", "long"])
+def test_sizes_stay_inside_the_caps(template_id, cv):
+    doc = _render(cv, template_id)
+    spans = _spans(doc)
+    assert len(doc) == 1
+    assert 9.99 <= _body_pt(spans) <= 11.01, f"{template_id}: body {_body_pt(spans)}pt"
+    sizes = [s["size"] for s in spans]
+    assert min(sizes) >= 9.49, f"{template_id}: text at {min(sizes):.2f}pt"
+    assert max(sizes) <= 22.01, f"{template_id}: text at {max(sizes):.2f}pt"
+    # The name may come out as one span per word or, letter-spaced (Espresso),
+    # one per letter, in capitals: CI's fonts split it letter by letter.
+    is_name = lambda s: set(s["text"].lower().replace(" ", "")) <= set("testcandidate")
+    name = [s["size"] for s in spans if is_name(s)]
+    others = [s["size"] for s in spans if not is_name(s)]
+    assert name and max(others) <= 14.01, f"{template_id}: heading at {max(others):.2f}pt"
+
+
+@pytest.mark.parametrize("template_id", TEMPLATE_IDS)
+def test_a_short_cv_grows_to_fill_the_page(template_id):
+    spans = _spans(_render(SHORT_CV, template_id))
+    assert _body_pt(spans) > 10.4, f"{template_id}: body stayed at {_body_pt(spans)}pt"
+
+
+@pytest.mark.parametrize("template_id", TEMPLATE_IDS)
+def test_a_long_cv_loses_old_bullets_not_text_size(template_id):
+    text = _render(LONG_CV, template_id)[0].get_text()
+    kept = sum(f"weekly {i}.{j} review" in text for i in range(5) for j in range(6))
+    assert kept < 30, f"{template_id}: nothing was cut"
+    # The latest role keeps its most relevant bullet; every role keeps one.
+    assert "weekly 0.0 review" in text
+    assert all(f"weekly {i}.0 review" in text for i in range(5)), f"{template_id}: a role lost every bullet"
+    # Cuts come from the oldest role first.
+    assert sum(f"weekly 4.{j} review" in text for j in range(6)) <= sum(f"weekly 0.{j} review" in text for j in range(6))
+
+
 @pytest.mark.parametrize("template_id", TEMPLATE_IDS)
 @pytest.mark.parametrize("cv", [SHORT_CV, LONG_CV], ids=["short", "long"])
 def test_text_keeps_1_27_cm_from_the_edges(template_id, cv):
