@@ -651,8 +651,6 @@ async def refresh_user_scores(user_id: str, only_job_id: Optional[str] = None) -
 
             # ── Pass C: LLM scoring (gated by semaphore) ──────────────────────
             async with sem:
-                local_stored = job.match_score if job.match_score > 0.0 else None
-
                 result = await compute_match_score_async(
                     cv_data             = cv_proxy,
                     jd_text             = jd_text,
@@ -666,29 +664,6 @@ async def refresh_user_scores(user_id: str, only_job_id: Optional[str] = None) -
                     jd_structured       = job.jd_structured,
                     job_location        = job.location or "",
                 )
-
-                # Re-use the s1 local proxy score when available to avoid
-                # score fluctuation from re-computing on the same (possibly
-                # thin) jd_text. MUST go through finalize_composite so the
-                # ATS blend and knockout cap are never dropped by this
-                # rebuild (inlining 0.30/0.50/0.20 here previously bypassed
-                # the unified pipeline).
-                if local_stored is not None and result.local_score == 0.0:
-                    from backend.services.match_score_service import finalize_composite
-                    composite = finalize_composite(
-                        local_stored,
-                        result.semantic_score,
-                        result.management_score,
-                        ats_base        = result.ats_score,
-                        knockout_failed = result.knockout_failed,
-                        culture_delta   = result.culture_delta,   # JOB-20: never drop the culture term on rebuild
-                        proximity_delta = result.proximity_delta,
-                    )
-                    result = type(result)(
-                        **{**result.__dict__,
-                           "total":       composite,
-                           "local_score": local_stored}
-                    )
 
                 # Only mark score_is_proxy=False when the LLM actually produced
                 # analysis text.  If fit_brief is empty (LLM fallback or timeout),
