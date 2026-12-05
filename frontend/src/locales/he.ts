@@ -1450,10 +1450,9 @@ export const he = {
   },
 
   match_score: {
-    band_suffix:       'התאמה {band}',
-    optimized_ats:     'ציון ATS של קורות החיים האלה',
-    boosted_from:      'עלה מהתאמת בסיס של {score}%',
-    job_fit_before:    'התאמה למשרה לפני עיבוד קורות החיים: {score}%',
+    coverage_title:    'מילות המפתח של המשרה שמופיעות בקורות החיים',
+    coverage_note:     'ספירה של מונחים מתיאור המשרה. זה לא ציון ההתאמה.',
+    job_fit:           'ההתאמה שלך למשרה: {score}%',
     ai_validated:      'אומת ב-AI',
     keyword_overlap:   'חפיפת מילות מפתח',
     skills_alignment:  'התאמת מיומנויות',

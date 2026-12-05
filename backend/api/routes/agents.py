@@ -19,8 +19,8 @@ Each of the four pipeline agents maps to a distinct backend worker:
                             metadata, enabling richer scoring downstream.
 
   s4  Quality Guard       feed_service.force_rescore_all(user_id)
-                          — re-evaluates match scores for ALL existing jobs,
-                            picking up profile changes or score-logic updates.
+                          — gives jobs whose JD is still thin the Principle 4
+                            score (0.30 × title proxy); s2 scores the rest.
 
 Concurrency model — asyncio.create_task()
 -----------------------------------------
@@ -118,9 +118,9 @@ async def _run_s3(user_id: str) -> None:
 
 async def _run_s4(user_id: str) -> None:
     """
-    s4 — Quality Guard: force a complete re-evaluation of ATS match scores
-    for every job in the user's feed.  Useful after profile edits or when
-    new JD text landed via s3 and scores need refreshing.
+    s4 — Quality Guard: give every job whose JD is still thin the Principle 4
+    score (0.30 × title proxy, kept proxy). Jobs with a real JD are scored
+    by s2; see feed_service.force_rescore_all.
     """
     from backend.services.feed_service import force_rescore_all
     await force_rescore_all(user_id=user_id)

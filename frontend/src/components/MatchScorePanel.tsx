@@ -136,8 +136,8 @@ export interface MatchScorePanelProps {
   score:          MatchScoreResult
   isLoading?:     boolean
   /**
-   * The job's fit score from the feed, before tailoring (0-100). Shown as
-   * its own line for context — never as this CV's score.
+   * The job's fit score from the feed (0-100). Shown as its own line for
+   * context, never compared with this panel's number.
    */
   baselineScore?: number
 }
@@ -145,12 +145,12 @@ export interface MatchScorePanelProps {
 export function MatchScorePanel({ score, isLoading, baselineScore }: MatchScorePanelProps) {
   const { t } = useI18n()
   const M = t.match_score
-  // This CV's own score. It used to be floored at the job's feed score, so a
-  // CV scoring 12 (keywords 2/40, skills 0/35, seniority 10/25) showed
-  // "46.7% — boosted from your 46.7% baseline": a number the bars below
-  // could not add up to, and a claim of improvement that never happened.
-  const displayTotal = score.total
-  const improved = baselineScore != null && baselineScore > 0 && score.total > baselineScore + 0.05
+  // The headline is keyword coverage, not score.total. This panel's score is
+  // Phase 1 (score_basis "phase1"): keyword, skills and seniority points on
+  // their own 40/35/25 scale. Its total was shown as "ATS score for this CV"
+  // next to the feed's fit, with "boosted from {fit}%" whenever it was higher;
+  // a job at 67 in the feed read about 98 here for the same profile.
+  const displayTotal = Math.round((score.keyword_overlap / 40) * 1000) / 10
   const band = getScoreBand(displayTotal)
   const fg   = band.hexFg
   const bg   = band.hexBg
@@ -172,14 +172,14 @@ export function MatchScorePanel({ score, isLoading, baselineScore }: MatchScoreP
         <CircleGauge total={displayTotal} fg={fg} ring={ring} isLoading={isLoading} />
         <div style={{ flex: 1, minWidth: 0 }}>
           <p style={{ fontSize: 13, fontWeight: 700, color: fg, lineHeight: 1.2 }}>
-            {M.band_suffix.replace('{band}', t.score_bands[band.key])}
+            {M.coverage_title}
           </p>
           <p style={{ fontSize: 11, color: TOKENS.color.muted, marginTop: 2 }}>
-            {M.optimized_ats}
+            {M.coverage_note}
           </p>
           {baselineScore != null && baselineScore > 0 && (
             <p style={{ fontSize: 10, color: TOKENS.color.muted, marginTop: 3, opacity: 0.8 }}>
-              {(improved ? M.boosted_from : M.job_fit_before).replace('{score}', baselineScore.toFixed(1))}
+              {M.job_fit.replace('{score}', baselineScore.toFixed(1))}
             </p>
           )}
           {score.llm_validated && (
