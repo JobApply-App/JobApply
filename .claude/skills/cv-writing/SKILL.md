@@ -16,7 +16,7 @@ Full rules with sources and evidence grades: `docs/research/10-cv-content-craft.
 - **No invention.** Every fact, number, tool and title comes from the user's profile or source CV. Never estimate a figure. If a strong bullet needs a number that isn't there, flag it as a question for the user ("How many accounts? From what baseline?").
 - **Real titles, real dates.** A headline may name the target role; experience entries keep the real title.
 - **Never penalise** a career pivot or overqualification (CLAUDE.md principle 3). Reframe by choosing true facts; never hide seniority by changing a title.
-- **One page.** About 8–12 one-line bullets in total, only as many as fit the page. An English bullet is never over 110 characters and has no minimum (equal lengths read as AI): one printed line holds about 100 (Sage about 70). For Hebrew, measure rendered lines; don't assume the English figure.
+- **One page.** About 8–12 bullets in total, only as many as fit the page. An English bullet is one printed line (up to 95 characters) or two full lines (160–200), never in between: 96–159 leaves a word or two alone on the second line, so cut it to one line or, when the message needs it, complete the second line with context, method or result from the profile. Most bullets are one line; no minimum (equal lengths read as AI). One printed line holds about 100 (Sage about 70). For Hebrew, measure rendered lines; don't assume the English figure. (Ron, 2026-12-05: no hard one-line rule, it can cut the message.)
 
 ## Procedure
 
@@ -102,7 +102,7 @@ Never shrink the font to fit.
 3. **Duty test and stranger test** pass on every bullet and on the summary.
 4. **Source check:** can every number, tool and claim be traced to the profile?
 5. **Banned words:** none of motivated, passionate, driven, results-oriented, team player, detail-oriented or "think outside the box", and none of the AI-voice tells in `08-cv-writing-guidelines.md`.
-6. **Format and proofreading:** one line per bullet, fits one page, zero typos, consistent formatting. Proofread again after the last edit.
+6. **Format and proofreading:** each bullet one line or two full lines (no word or two alone on a line), fits one page, zero typos, consistent formatting. Proofread again after the last edit.
 7. **Missing facts:** list the questions for the user that would most improve the CV. A weak CV is more often missing facts with scope than suffering from weak prose.
 
 ## Evidence honesty
