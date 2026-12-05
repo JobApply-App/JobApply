@@ -39,7 +39,9 @@ from urllib.parse import urlparse
 
 from backend.schemas.job import JobMatch
 from backend.repositories import job_repository as job_store
-from backend.services.match_score_service import compute_match_score_async
+from backend.services.match_score_service import (
+    compute_local_proxy_score, compute_match_score_async, finalize_composite,
+)
 from backend.config import DEV_MODE
 
 logger = logging.getLogger(__name__)
@@ -777,77 +779,45 @@ async def refresh_user_scores(user_id: str, only_job_id: Optional[str] = None) -
 
 async def force_rescore_all(user_id: str) -> int:
     """
-    Re-compute and persist the local proxy ATS score for all jobs that are NOT
-    fully enriched.
+    Re-score, without an LLM, the jobs whose JD is still thin: they get the
+    Principle 4 score, 0.30 × the title proxy, and stay proxy until s2 or a
+    fetched JD gives them a real one.
 
-    "Fully enriched" = fit_brief IS NOT NULL  AND  jd_text is rich (≥ _JD_MIN_CHARS).
-    Both conditions must hold.  A job with fit_brief set but thin text (e.g. a
-    DEV mock row) is NOT considered fully enriched and IS re-scored here.
+    Jobs with a real JD are left to s2 (refresh_user_scores), which scores them
+    on the full composite. Until 2026-12-05 this pass wrote _phase1().total
+    for every job not fully enriched and marked it a real score: a keyword
+    count on its own 40/35/25 scale, 50-70 for a title-only JD and up to ~98
+    for a full one, sitting beside composites where the same job scored 67.
 
-    This function uses run_llm_validation=False (pure Python, no API calls) so
-    it is fast and safe to call as a final pipeline step after s3 JD backfill.
-
-    Returns the number of jobs successfully re-scored.
+    "Fully enriched" = fit_brief IS NOT NULL AND jd_text is rich; those are
+    skipped as before. Returns the number of jobs re-scored.
     """
-    from backend.services.user_profile import get_profile
-    from backend.services.master_profile_service import get_skill_proficiencies
-
     all_jobs = job_store.get_feed(user_id)
     if not all_jobs:
         logger.info("[feed_service] s4: no jobs for user_id=%s", user_id)
         return 0
 
-    cv_proxy      = _build_profile_cv_proxy(get_profile(user_id), user_id=user_id)
-    proficiencies = get_skill_proficiencies(user_id)
-    if proficiencies:
-        logger.info("[feed_service] s4 proficiency context: %s", proficiencies)
     scored = 0
-
     for job in all_jobs:
         jd_stored = (job.jd_text or "").strip()
 
         # Skip jobs that are genuinely fully enriched — both the LLM brief AND
-        # rich JD text are present.  Overwriting would silently downgrade the
-        # composite score to a local-only estimate.
+        # rich JD text are present.
         if job.fit_brief is not None and not _is_thin(jd_stored):
-            logger.debug(
-                "[feed_service] s4: skipping fully enriched job %s (%s)",
-                job.job_id, job.title,
-            )
             continue
-
         # Never rescore sentinel rows — hydration failed permanently.
         if jd_stored == _HYDRATE_FAILED_SENTINEL:
-            logger.debug(
-                "[feed_service] s4: skipping hydration-failed job %s (%s)",
-                job.job_id, job.title,
-            )
             continue
-
-        # Use real JD if available; fall back to synthetic title+company proxy.
-        jd_text = jd_stored if not _is_thin(jd_stored) else " ".join(
-            p for p in [job.title, job.company] if p
-        )
-        if not jd_text:
+        # A real JD waiting for its LLM score: s2's job, not this pass's.
+        if not _is_thin(jd_stored):
             continue
 
         try:
-            result = await compute_match_score_async(
-                cv_proxy, jd_text,
-                run_llm_validation  = False,
-                skill_proficiencies = proficiencies,
-                user_id             = user_id,
-            )
-            job_store.update_match_score(job.job_id, user_id, float(result.total), is_proxy=False)
-            skill_tags = _match_skill_tags(result.matched_skills)
-            prof_tags  = _proficiency_reason_tags(result.proficiency_notes)
-            job_store.update_reasons(job.job_id, user_id, skill_tags + prof_tags)
+            local = compute_local_proxy_score(job.title or "", jd_stored)
+            score = finalize_composite(local, 0.0, 0.0, thin_jd=True)
+            job_store.update_match_score(job.job_id, user_id, score, is_proxy=True)
             scored += 1
-            logger.info(
-                "[feed_service] s4: scored job %s (%.1f)%s",
-                job.job_id, result.total,
-                f" notes={result.proficiency_notes}" if result.proficiency_notes else "",
-            )
+            logger.info("[feed_service] s4: thin-JD job %s → %.1f (proxy)", job.job_id, score)
         except Exception as exc:
             logger.warning(
                 "[feed_service] s4: failed for job %s: %s", job.job_id, exc

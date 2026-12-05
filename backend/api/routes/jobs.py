@@ -293,10 +293,10 @@ async def force_refresh_all_scores(
     user: CurrentUser = Depends(get_current_user),
 ):
     """
-    Force re-score ALL jobs for the authenticated user (including already-scored
-    ones) using the current Master Profile.  Use after a Verify Fit session to
-    propagate profile corrections to every job in the feed.
-    Runs as a background task; returns immediately.
+    Run s4 (feed_service.force_rescore_all) for the authenticated user: jobs
+    whose JD is still thin get the Principle 4 score. Fully enriched jobs were
+    never re-scored here, and jobs with a real JD are left to s2, which scores
+    them on the full composite. Runs as a background task; returns immediately.
     """
     user_id = user.user_id
 
@@ -467,38 +467,32 @@ async def fetch_single_jd(
         pass  # structuring is non-critical; scrape + rescore must still succeed
 
     # ── Rescore ───────────────────────────────────────────────────────────────
+    # The same full scoring the feed runs (refresh_user_scores for this one
+    # job), so the stored score is on the feed's scale. Until 2026-12-05 this
+    # stored _phase1().total, a keyword count on its own 40/35/25 scale, as a
+    # real score: a title-only JD came out at 50-70 against Principle 4's ~28.
+    # The old score was computed on the old JD, so it is marked proxy first;
+    # it becomes real only when the new scoring succeeds.
     new_match_score: Optional[float] = None
     final_is_proxy: bool = True   # stays True unless rescore succeeds below
     try:
-        from backend.services.user_profile import get_profile
-        from backend.services.master_profile_service import get_skill_proficiencies
-        from backend.services.feed_service import (
-            _build_profile_cv_proxy,
-            _proficiency_reason_tags,
-        )
-        from backend.services.match_score_service import compute_match_score_async
+        from backend.services.feed_service import refresh_user_scores
+        from backend.services.llm_client import providers_unavailable
 
-        cv_proxy      = _build_profile_cv_proxy(get_profile(user.user_id), user_id=user.user_id)
-        proficiencies = get_skill_proficiencies(user.user_id)
-        result        = await compute_match_score_async(
-            cv_proxy, jd_text,
-            run_llm_validation=False,
-            skill_proficiencies=proficiencies,
-            user_id=user.user_id,
-        )
-        new_match_score = round(float(result.total), 1)
-        final_is_proxy  = False
-        job_store.update_match_score(job_id, user.user_id, new_match_score, is_proxy=False)
-        if result.proficiency_notes:
-            tags = _proficiency_reason_tags(result.proficiency_notes)
-            if tags:
-                job_store.update_reasons(job_id, user.user_id, tags)
-        logger.info(
-            "[fetch-jd] Rescored job %s → %.1f%s",
-            job_id, new_match_score,
-            f" notes={result.proficiency_notes}" if result.proficiency_notes else "",
-        )
+        job_store.update_match_score(job_id, user.user_id, job.match_score, is_proxy=True)
+        if providers_unavailable():
+            logger.info("[fetch-jd] AI providers unavailable — job %s left for the enrichment loop", job_id)
+        else:
+            await asyncio.to_thread(consume_daily_analysis, user.user_id)
+            await refresh_user_scores(user.user_id, only_job_id=job_id)
+            rescored = job_store.get_by_id(job_id, user.user_id)
+            if rescored is not None and not rescored.score_is_proxy:
+                new_match_score = round(float(rescored.match_score), 1)
+                final_is_proxy  = False
+                logger.info("[fetch-jd] Rescored job %s → %.1f", job_id, new_match_score)
     except Exception as exc:
+        # A spent daily quota (429) or a scoring failure leaves the JD saved
+        # and the job proxy; the enrichment loop scores it later.
         logger.warning("[fetch-jd] Rescore failed for job %s: %s", job_id, exc)
 
     return FetchJdResponse(
