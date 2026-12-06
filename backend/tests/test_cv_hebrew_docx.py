@@ -352,3 +352,56 @@ def test_a_company_on_the_next_line_leaves_no_bar_behind(template_id):
     ended its line with the company below."""
     wrapped, cut = _dangling_bars(_wrapping_cv(), template_id)
     assert [e["role"] for e in wrapped if e["bar"] > 0] == [], f"{template_id}: cut={cut}"
+
+
+def _org_layout(cv, template_id):
+    """Per company: does it start on its role's line, is any of its parts
+    broken across lines, and was it split into parts at all."""
+    from playwright.async_api import async_playwright
+
+    async def run():
+        async with async_playwright() as pw:
+            browser = await pw.chromium.launch()
+            page = await browser.new_page()
+            html = pdf_builder.render_html(cv, template_id=template_id, user_id="u1",
+                                           contact=SHORT_CONTACT, cv_locale="en")
+            await page.set_content(html, wait_until="networkidle")
+            await page.wait_for_function("document.documentElement.hasAttribute('data-fit-scale')")
+            out = await page.evaluate("""() => [...document.querySelectorAll('.entry-company')].map(org => {
+              const r = org.previousElementSibling.getClientRects(), o = org.getClientRects();
+              return {org: org.textContent,
+                      besideRole: Math.abs(o[0].top - r[r.length - 1].top) <= 2,
+                      split: org.hasAttribute('data-org-text'),
+                      brokenPart: [...org.children].some(s => s.getClientRects().length > 1)}; })""")
+            await browser.close()
+            return out
+    return asyncio.run(run())
+
+
+JOINT = "Microsoft x Reichman University x Tel Aviv Museum of Art"
+DASHED = "Solution - Insurance and Financial Agency"
+
+
+def _joint_company_cv():
+    cv = _wrapping_cv()
+    cv["experience"][2] = {**cv["experience"][2], "role": "Marketing & Product Design Intern", "company": JOINT}
+    cv["experience"][3] = {**cv["experience"][3], "role": "Insurance & Financial Referent", "company": DASHED}
+    return cv
+
+
+def test_a_long_joint_company_starts_beside_its_role_in_midnight():
+    """Ron's Cloudinary CV (2026-12-06): the Microsoft program dropped to a
+    line of its own while every other company sat beside its role. It now
+    starts beside the role and breaks between its parts."""
+    org = next(o for o in _org_layout(_joint_company_cv(), "midnight") if o["org"] == JOINT)
+    assert org["besideRole"] and org["split"], org
+    assert not org["brokenPart"], org
+
+
+@pytest.mark.parametrize("template_id", [t["id"] for t in pdf_builder.TEMPLATE_REGISTRY])
+def test_a_company_name_breaks_only_between_organisations(template_id):
+    """'Solution -' alone at a line end read as broken: a dash is part of a
+    name, so only x, /, | and + separate parts."""
+    for org in _org_layout(_joint_company_cv(), template_id):
+        assert org["org"] == JOINT or not org["split"], (template_id, org)
+        assert not org["brokenPart"], (template_id, org)

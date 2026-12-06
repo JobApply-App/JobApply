@@ -270,19 +270,52 @@ function fit() {
   }
   // When the layout stays inline, a company that still wraps would leave the
   // role's separator bar hanging at the end of its line ("Manager |", sage,
-  // Ron's Cloudinary CV 2026-12-06). That company already sits on a line of
-  // its own, so dropping the bar for it alone usually costs no height; the
-  // page is measured again, and the bars come back if it no longer fits.
-  var bare = [], before = state;
+  // Ron's Cloudinary CV 2026-12-06). A company made of parts ("Microsoft x
+  // Reichman University x Tel Aviv Museum of Art", midnight, same day) first
+  // starts beside its role like every other company and breaks only between
+  // its parts, never inside one. Only separators that join organisations
+  // count: in "Solution - Insurance and Financial Agency" the dash is part of
+  // one name, and "Solution -" alone at a line end read as broken. Otherwise
+  // it is already on a line of its
+  // own, and the bar is dropped for that entry alone. Neither usually costs
+  // height; the page is measured again, and both are undone if it no longer
+  // fits.
+  function flowOrg(org) {
+    var parts = org.textContent.split(/(\\s+(?:x|X|\\u00d7|\\/|\\||\\+)\\s+)/);
+    if (parts.length < 3) return false;
+    org.setAttribute('data-org-text', org.textContent);
+    org.textContent = '';
+    for (var i = 0; i < parts.length; i += 2) {
+      var sep = parts[i + 1] || '';
+      var seg = document.createElement('span');
+      seg.style.whiteSpace = 'nowrap';
+      seg.textContent = parts[i] + sep.replace(/\\s+$/, '');
+      org.appendChild(seg);
+      if (/\\s$/.test(sep)) org.appendChild(document.createTextNode(' '));
+    }
+    org.style.display = 'inline';
+    return !orgWrapped(org);
+  }
+  function unflowOrg(org) {
+    if (!org.hasAttribute('data-org-text')) return;
+    org.textContent = org.getAttribute('data-org-text');
+    org.removeAttribute('data-org-text');
+    org.style.display = '';
+  }
+  var bare = [], flowed = [], before = state;
   ['.entry-company', '.edu-institution'].forEach(function (sel) {
     [].slice.call(body.querySelectorAll(sel)).forEach(function (org) {
-      if (org.style.display !== 'block' && orgWrapped(org)) bare.push(org);
+      if (org.style.display === 'block' || !orgWrapped(org)) return;
+      if (flowOrg(org)) { flowed.push(org); return; }
+      unflowOrg(org);
+      orgOwnLine(org, true);
+      bare.push(org);
     });
   });
-  bare.forEach(function (org) { orgOwnLine(org, true); });
-  if (bare.length && !apply(before.s, before.lh, before.gap)) {
+  if ((bare.length || flowed.length) && !apply(before.s, before.lh, before.gap)) {
     bare.forEach(function (org) { orgOwnLine(org, false); });
-    bare = [];
+    flowed.forEach(unflowOrg);
+    bare = []; flowed = [];
     apply(before.s, before.lh, before.gap);
   }
   var bareOrgs = bare.length;
@@ -322,6 +355,7 @@ function fit() {
   root.setAttribute('data-fit-cut', String(cut));
   root.setAttribute('data-fit-own-line', body.getAttribute('data-own-line') || '');
   root.setAttribute('data-fit-bare-orgs', String(bareOrgs));
+  root.setAttribute('data-fit-flowed-orgs', String(flowed.length));
   root.setAttribute('data-fit-scale', state.s.toFixed(3));
   root.setAttribute('data-fit-body-pt', (bodyPt * state.s).toFixed(2));
   root.setAttribute('data-fit-clipped', fits ? '0' : '1');
