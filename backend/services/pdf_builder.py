@@ -236,22 +236,24 @@ function fit() {
   // on its own line, but only when the page still fits at 10pt with no
   // bullet cut: a line per role cost 2-5 bullets when it was unconditional
   // (Ron's Cloudinary CV, 2026-12-05). Otherwise the layout stays as it was.
+  function orgWrapped(org) {
+    var role = org.previousElementSibling;
+    if (!role || !org.textContent.trim()) return false;
+    var r = role.getClientRects(), o = org.getClientRects();
+    return r.length > 0 && o.length > 0 && o[0].top - r[r.length - 1].top > 2;
+  }
   function wrapped(sel) {
-    return [].slice.call(body.querySelectorAll(sel)).some(function (org) {
-      var role = org.previousElementSibling;
-      if (!role || !org.textContent.trim()) return false;
-      var r = role.getClientRects(), o = org.getClientRects();
-      return r.length > 0 && o.length > 0 && o[0].top - r[r.length - 1].top > 2;
+    return [].slice.call(body.querySelectorAll(sel)).some(orgWrapped);
+  }
+  function orgOwnLine(org, on) {
+    org.style.display = on ? 'block' : '';
+    var role = org.previousElementSibling;
+    if (role) ['marginInlineEnd', 'paddingInlineEnd', 'borderInlineEnd'].forEach(function (k) {
+      role.style[k] = on ? (k === 'borderInlineEnd' ? 'none' : '0') : '';
     });
   }
   function ownLine(sel, on) {
-    [].slice.call(body.querySelectorAll(sel)).forEach(function (org) {
-      org.style.display = on ? 'block' : '';
-      var role = org.previousElementSibling;
-      if (role) ['marginInlineEnd', 'paddingInlineEnd', 'borderInlineEnd'].forEach(function (k) {
-        role.style[k] = on ? (k === 'borderInlineEnd' ? 'none' : '0') : '';
-      });
-    });
+    [].slice.call(body.querySelectorAll(sel)).forEach(function (org) { orgOwnLine(org, on); });
   }
   if (!body.hasAttribute('data-own-line')) {
     var own = cut ? [] : ['.entry-company', '.edu-institution'].filter(wrapped);
@@ -266,6 +268,24 @@ function fit() {
     body.setAttribute('data-own-line', '');
     if (own.length) apply(kept.s, kept.lh, kept.gap);
   }
+  // When the layout stays inline, a company that still wraps would leave the
+  // role's separator bar hanging at the end of its line ("Manager |", sage,
+  // Ron's Cloudinary CV 2026-12-06). That company already sits on a line of
+  // its own, so dropping the bar for it alone usually costs no height; the
+  // page is measured again, and the bars come back if it no longer fits.
+  var bare = [], before = state;
+  ['.entry-company', '.edu-institution'].forEach(function (sel) {
+    [].slice.call(body.querySelectorAll(sel)).forEach(function (org) {
+      if (org.style.display !== 'block' && orgWrapped(org)) bare.push(org);
+    });
+  });
+  bare.forEach(function (org) { orgOwnLine(org, true); });
+  if (bare.length && !apply(before.s, before.lh, before.gap)) {
+    bare.forEach(function (org) { orgOwnLine(org, false); });
+    bare = [];
+    apply(before.s, before.lh, before.gap);
+  }
+  var bareOrgs = bare.length;
   // A bullet whose last line holds one word ("churn.") wastes a line and
   // reads as a mistake (Ron, 2026-12-04). Spacing is tightened a little,
   // in steps, until the word rejoins the line; if it never does, the
@@ -301,6 +321,7 @@ function fit() {
   root.setAttribute('data-fit-orphans', tightened + ',' + balanced);
   root.setAttribute('data-fit-cut', String(cut));
   root.setAttribute('data-fit-own-line', body.getAttribute('data-own-line') || '');
+  root.setAttribute('data-fit-bare-orgs', String(bareOrgs));
   root.setAttribute('data-fit-scale', state.s.toFixed(3));
   root.setAttribute('data-fit-body-pt', (bodyPt * state.s).toFixed(2));
   root.setAttribute('data-fit-clipped', fits ? '0' : '1');

@@ -265,6 +265,7 @@ def _page_state(cv, template_id, locale, contact):
                 roleBar: parseFloat(getComputedStyle(role).borderInlineEndWidth),
                 ownLine: document.documentElement.getAttribute('data-fit-own-line') || '',
                 companyBar: parseFloat(getComputedStyle(company).borderInlineStartWidth),
+                companyBlock: getComputedStyle(company).display === 'block',
               };
             }""")
             await browser.close()
@@ -306,4 +307,48 @@ def test_the_bar_ends_the_role_not_starts_the_company(template_id):
     state = _page_state(EN_CV, template_id, "en", SHORT_CONTACT)
     # When a company has its own line (2026-12-05) there is no bar at all.
     assert state["companyBar"] == 0
-    assert state["roleBar"] > 0 or ".entry-company" in state["ownLine"]
+    assert state["roleBar"] > 0 or ".entry-company" in state["ownLine"] or state["companyBlock"]
+
+
+def _dangling_bars(cv, template_id):
+    """Roles whose company starts a later line while the bar after the role
+    still shows: 'Manager |' at a line end."""
+    from playwright.async_api import async_playwright
+
+    async def run():
+        async with async_playwright() as pw:
+            browser = await pw.chromium.launch()
+            page = await browser.new_page()
+            html = pdf_builder.render_html(cv, template_id=template_id, user_id="u1",
+                                           contact=SHORT_CONTACT, cv_locale="en")
+            await page.set_content(html, wait_until="networkidle")
+            await page.wait_for_function("document.documentElement.hasAttribute('data-fit-scale')")
+            out = await page.evaluate("""() => [...document.querySelectorAll('.entry-company, .edu-institution')]
+              .filter(org => org.textContent.trim() && org.previousElementSibling)
+              .map(org => { const role = org.previousElementSibling;
+                            const r = role.getClientRects(), o = org.getClientRects();
+                            return {role: role.textContent.trim(),
+                                    wraps: o[0].top - r[r.length - 1].top > 2,
+                                    bar: parseFloat(getComputedStyle(role).borderInlineEndWidth)}; })
+              .filter(e => e.wraps)""")
+            cut = await page.evaluate("document.documentElement.getAttribute('data-fit-cut')")
+            await browser.close()
+            return out, cut
+    return asyncio.run(run())
+
+
+def _wrapping_cv():
+    line = "Coordinated cross-functional reviews with product, finance and operations leads to keep launches on schedule, item {}."
+    return {**EN_CV, "experience": [
+        {"role": "Customer Success & Partnerships Manager", "company": "Northwind Logistics",
+         "dates": f"{2025 - 2 * i} - {2026 - 2 * i}", "bullets": [line.format(f"{i}.{j}") for j in range(5)]}
+        for i in range(4)]}
+
+
+@pytest.mark.parametrize("template_id", [t["id"] for t in pdf_builder.TEMPLATE_REGISTRY])
+def test_a_company_on_the_next_line_leaves_no_bar_behind(template_id):
+    """Sage on Ron's Cloudinary CV (2026-12-06): bullets were cut, so the
+    layout stayed inline, and 'Customer Success & Partnerships Manager |'
+    ended its line with the company below."""
+    wrapped, cut = _dangling_bars(_wrapping_cv(), template_id)
+    assert [e["role"] for e in wrapped if e["bar"] > 0] == [], f"{template_id}: cut={cut}"
